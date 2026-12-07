@@ -15,7 +15,7 @@ from typing import Any
 
 from . import Sandbox
 
-# Lines of ffmpeg's ``-progress`` stream,
+# Lines of ffmpeg's `-progress` stream,
 # which say nothing about why a run failed and would otherwise be quoted as the reason.
 _PROGRESS_KEYS = ('frame=', 'fps=', 'bitrate=', 'total_size=', 'out_time=',
                   'out_time_ms=', 'out_time_us=', 'dup_frames=',
@@ -26,9 +26,9 @@ def _failure_reason(stderr: bytes, limit: int = 240) -> str:
     """Return the most useful line of a captured ffmpeg stderr.
 
     The tail of stderr is the least informative part of
-    it: it ends with ``-progress`` key=value updates,
+    it: it ends with `-progress` key=value updates,
     and when the output cannot be opened it ends with the muxer's
-    metadata dump (copied ``_STATISTICS_*`` tags and the like).
+    metadata dump (copied `_STATISTICS_*` tags and the like).
     Quoting the *start* of that tail therefore reported
     metadata while the reason sat unread further along
     -- which is how a failed run once printed "Failed:
@@ -155,7 +155,7 @@ class FfmpegChooser:
         Container runs are isolated by the runtime flags.
         Local runs use bubblewrap when it is present and functional;
         an explicit request for an unavailable strategy
-        degrades to ``none`` with a visible warning.
+        degrades to `none` with a visible warning.
         """
         if self.use_docker:
             if self.sandbox_preference in ('bwrap', 'systemd', 'none'):
@@ -190,15 +190,15 @@ class FfmpegChooser:
         """Return the environment for a child process.
 
         The docker/podman CLI needs the caller's environment (registry auth, DOCKER_HOST,
-        runtime dir), while a local ffmpeg must not inherit ``FFREPORT`` or ``LD_PRELOAD``.
-        Return ``None`` for the container path so ``subprocess`` inherits normally.
+        runtime dir), while a local ffmpeg must not inherit `FFREPORT` or `LD_PRELOAD`.
+        Return `None` for the container path so `subprocess` inherits normally.
         """
         if self.use_docker:
             return None
         return Sandbox.local_env(tmpdir=tmpdir)
 
     def _container_hardening(self, use_acceleration: bool = False) -> list[str]:
-        """Return the shared isolation flags placed after ``run --rm``."""
+        """Return the shared isolation flags placed after `run --rm`."""
         return Sandbox.harden_container_args(use_acceleration=use_acceleration)
 
     def _detect_system_ffmpeg(self) -> None:
@@ -353,10 +353,10 @@ class FfmpegChooser:
         """Ensure the image exists locally and resolve an immutable reference.
 
         Normal startup never pulls: pulling is a network/supply-chain side effect,
-        so it only happens when the caller explicitly requests it (``force_pull``,
-        e.g. ``--chooser-tests``).  Once the image is present,
+        so it only happens when the caller explicitly requests it (`force_pull`,
+        e.g. `--chooser-tests`).  Once the image is present,
         its content digest (or image ID as a fallback) is recorded
-        in ``self.image_ref`` and used for every probe/encode,
+        in `self.image_ref` and used for every probe/encode,
         so a mutable tag cannot change underneath a run.
         """
         if not self.runtime:
@@ -398,7 +398,7 @@ class FfmpegChooser:
     def _resolve_pinned_image(self) -> str:
         """Return an immutable image reference for container runs.
 
-        Prefers the registry content digest (``repo@sha256:...``)
+        Prefers the registry content digest (`repo@sha256:...`)
         and falls back to the local image ID,
         which is also content-addressed.  If neither can be read,
         the original tag is returned with a warning
@@ -451,10 +451,10 @@ class FfmpegChooser:
     def _docker_gpu_groups(self, render_device: str | None = None) -> list[str]:
         """Return numeric group ids that grant access to /dev/dri.
 
-        ``docker run`` executes the container process as ``uid:gid``
+        `docker run` executes the container process as `uid:gid`
         and does not inherit the caller's supplementary groups.
         The render (and often video) group must therefore
-        be re-added explicitly with ``--group-add``;
+        be re-added explicitly with `--group-add`;
         otherwise a probe that ran as root can pass while a real encode
         running as the invoking user fails with permission errors.
         """
@@ -495,7 +495,7 @@ class FfmpegChooser:
         return args
 
     def _docker_accel_will_be_used(self) -> bool:
-        """Predict whether strategy selection will end on ``docker_accel``.
+        """Predict whether strategy selection will end on `docker_accel`.
 
         Used to avoid paying for the extra container 10-bit probe
         when a system strategy (or CPU-only Docker) will win instead.
@@ -706,9 +706,9 @@ class FfmpegChooser:
          *  subtitle_codec: Subtitle codec (default: 'copy')
          *  thread_count: Thread limit, 0=auto (default: 0)
          *  use_nice_ionice: Use nice/ionice for low priority.  For a container
-                run this requires ``ionice`` and ``nice`` inside the image; the
+                run this requires `ionice` and `nice` inside the image; the
                 default ffmpeg-vaapi-docker image (and its older
-                no-entrypoint ``v0`` layout) provides both (default: True)
+                no-entrypoint `v0` layout) provides both (default: True)
          *  pre_input_opts: Options before -i (default: [])
          *  post_input_opts: Options after -i (default: [])
          *  error_tolerant: Add flags for corrupt/problematic videos (default: False)
@@ -850,7 +850,7 @@ class FfmpegChooser:
         if self.use_docker:
             # Mount the media read-only and make only the
             # private per-job output directory writable.
-            # ``:z`` relabels the bind mount for SELinux hosts; it is a no-op elsewhere.
+            # `:z` relabels the bind mount for SELinux hosts; it is a no-op elsewhere.
             if temp_dir and os.path.abspath(temp_dir) != os.path.abspath(workdir):
                 mounts = ['-v', f'{workdir}:{workdir}:ro,z',
                           '-v', f'{temp_dir}:{temp_dir}:z']
@@ -872,9 +872,9 @@ class FfmpegChooser:
             if self.use_acceleration:
                 cmd.extend(['--device=/dev/dri:/dev/dri'])
 
-            # ``docker run`` passes everything after the
+            # `docker run` passes everything after the
             # image reference to the image's ENTRYPOINT.
-            # Naming the program with ``--entrypoint`` overrides ENTRYPOINT/CMD,
+            # Naming the program with `--entrypoint` overrides ENTRYPOINT/CMD,
             # so the command works with any image that carries the ffmpeg (and,
             # when low priority is requested, ionice/nice) binaries on PATH.
             cmd.extend(['--entrypoint',
@@ -1031,9 +1031,9 @@ class FfmpegChooser:
             cmd = Sandbox.apply_limits(cmd, fsize=fsize)
             # The sandbox makes exactly one directory writable,
             # so it has to be the one the output is written to.
-            # Binding ``temp_dir or workdir`` would expose the media
+            # Binding `temp_dir or workdir` would expose the media
             # directory and leave the real output directory unwritable;
-            # ``--tmpfs /tmp`` would hide a sandboxed caller's output directory entirely.
+            # `--tmpfs /tmp` would hide a sandboxed caller's output directory entirely.
             outdir = temp_dir or os.path.dirname(
                 os.path.abspath(params.output_file))
             cmd = Sandbox.wrap_local(
@@ -1103,12 +1103,12 @@ class FfmpegChooser:
             )
 
             # Build a unique output filename.
-            # Never reuse (or unlink) a ``test_<strategy>.mkv`` in the source
+            # Never reuse (or unlink) a `test_<strategy>.mkv` in the source
             # directory: that name can belong to a user file or a previous run,
             # so deleting it would destroy data.
             # Docker encodes must stay in the input directory because
             # only that directory is mounted into the container;
-            # system encodes can use ``output_dir``.
+            # system encodes can use `output_dir`.
             if strategy.startswith('docker'):
                 test_dir = video_path.parent
             else:
@@ -1176,7 +1176,7 @@ class FfmpegChooser:
             finally:
                 # Remove only the file this test created (including
                 # a partial file left behind by a timeout).  Pre-existing files,
-                # such as a user's own ``test_<strategy>.mkv``, are never touched.
+                # such as a user's own `test_<strategy>.mkv`, are never touched.
                 try:
                     output_file.unlink(missing_ok=True)
                 except OSError as exc:

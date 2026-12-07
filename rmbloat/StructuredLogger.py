@@ -18,9 +18,9 @@ def default_log_dir(app_name: str = 'rmbloat') -> Path:
     """Return the per-user state directory used for structured logs.
 
     Logs contain absolute media paths and ffmpeg output,
-    so they belong in ``$XDG_STATE_HOME`` rather than the configuration directory.
-    The default is ``~/.local/state/<app_name>``;
-    callers that pass ``log_dir`` explicitly still control the parent directory.
+    so they belong in `$XDG_STATE_HOME` rather than the configuration directory.
+    The default is `~/.local/state/<app_name>`;
+    callers that pass `log_dir` explicitly still control the parent directory.
     """
     base = os.environ.get('XDG_STATE_HOME') or os.path.join(
         os.path.expanduser('~'), '.local', 'state')
@@ -173,7 +173,7 @@ class StructuredLogger:
 
     @staticmethod
     def _chmod_private(path: Path, mode: int) -> None:
-        """Tighten ``path`` permissions, ignoring filesystems that refuse it."""
+        """Tighten `path` permissions, ignoring filesystems that refuse it."""
         try:
             os.chmod(path, mode)
         except OSError:
@@ -274,10 +274,10 @@ class StructuredLogger:
             print(f"LOG WRITE ERROR: {e}", file=sys.stderr)
 
     def _atomic_rewrite(self, lines) -> None:
-        """Replace the log file with ``lines`` without truncating it in place.
+        """Replace the log file with `lines` without truncating it in place.
 
         Survivors are written to a 0600 sibling created by
-        ``mkstemp`` and then installed with ``os.replace()``,
+        `mkstemp` and then installed with `os.replace()`,
         exactly like the config, state and probe-cache stores.
         A crash or a full disk therefore leaves the existing
         history untouched instead of reducing it to a prefix.
@@ -330,7 +330,7 @@ class StructuredLogger:
                             unparsed.append(line)
 
             # Calculate effective age for each entry.
-            # ``index`` preserves the original file order
+            # `index` preserves the original file order
             # for stable tie-breaking between equal ages.
             now = datetime.now()
             weighted = []  # (effective_age_seconds, timestamp, index, line, line_size)

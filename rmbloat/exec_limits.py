@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Apply resource limits and exec a command.
 
-Run as a separate process from :func:`rmbloat.Sandbox.apply_limits`.
-A helper is used instead of ``subprocess``'s ``preexec_fn``
+Run as a separate process from `rmbloat.Sandbox.apply_limits`.
+A helper is used instead of `subprocess`'s `preexec_fn`
 because that hook is unsafe in a multithreaded process,
 and rmbloat always has TUI and worker threads.
 
-The helper ``exec``s the target, so it never becomes a lingering parent.
+The helper `exec`s the target, so it never becomes a lingering parent.
 Only limits that reduce runaway growth are supported;
-thread/process counts are left to the container's ``--pids-limit``
-because ``RLIMIT_NPROC`` is per-user and would affect unrelated processes.
+thread/process counts are left to the container's `--pids-limit`
+because `RLIMIT_NPROC` is per-user and would affect unrelated processes.
 """
 
 import os
@@ -18,7 +18,7 @@ import sys
 
 
 def _lower_soft(limit_name, value):
-    """Lower the soft limit to ``value`` when the current limit allows it."""
+    """Lower the soft limit to `value` when the current limit allows it."""
     if value is None:
         return
     limit = getattr(resource, limit_name, None)
@@ -36,6 +36,14 @@ def _lower_soft(limit_name, value):
 
 
 def main(argv):
+    """Apply the requested limits and exec the command.
+
+    Args:
+        argv: Arguments after the program name, starting with the limit options.
+
+    Returns:
+        int: An exit status when exec fails or no command is supplied.
+    """
     core = 0
     fsize = None
     address_space = None

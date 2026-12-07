@@ -16,14 +16,14 @@ VIDEO_EXTENSIONS = {
 }
 
 # Filename prefixes to skip during processing (treated as non-video files).
-# ``.rmbloat-`` covers private work files and rollback names created by a failed swap,
+# `.rmbloat-` covers private work files and rollback names created by a failed swap,
 # which must never be rescanned or re-encoded.
 SKIP_PREFIXES = ('TEMP.', 'ORIG.', 'SAMPLE.', '.rmbloat-')
 
 # Directory names that hold deleted files, snapshots, or filesystem metadata.
 # Their contents must never be probed or converted: media found there
 # is either awaiting permanent removal or is system/thumbnail data.
-# Names are compared case-insensitively (``@eaDir`` vs ``@EADIR``).
+# Names are compared case-insensitively (`@eaDir` vs `@EADIR`).
 EXCLUDED_DIR_NAMES = frozenset({
     'trash',                     # generic trash; Linux/Btrfs per-user trash
     '.trashes',                  # macOS per-volume trash
@@ -41,8 +41,8 @@ EXCLUDED_DIR_NAMES = frozenset({
     'lost+found',                # ext2/3/4 recovery directory
 })
 
-# Directory name prefixes to skip.  Covers macOS ``.Trash``,
-# the per-user ``.Trash-1000`` directories created on non-Home mounts,
+# Directory name prefixes to skip.  Covers macOS `.Trash`,
+# the per-user `.Trash-1000` directories created on non-Home mounts,
 # and rmbloat's own private per-job work directories.
 EXCLUDED_DIR_PREFIXES = ('.trash', '.rmbloat-')
 
@@ -51,7 +51,7 @@ def is_excluded_directory(dir_name: str) -> bool:
     """Return True when *dir_name* is a trash/recycle/snapshot/system
     directory whose contents must not be traversed by rmbloat.
 
-    Comparison is case-insensitive so that ``@Recycle`` (QNAP) and ``$RECYCLE.BIN``
+    Comparison is case-insensitive so that `@Recycle` (QNAP) and `$RECYCLE.BIN`
     (Windows) are matched regardless of how the share exposes their case.
     """
     name = dir_name.lower()

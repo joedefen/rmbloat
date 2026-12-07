@@ -163,7 +163,7 @@ class TranscodeThread(threading.Thread):
         self._record_text(msg)
 
     def _record_text(self, msg):
-        """Append a stderr line, keeping ``info.texts`` within bounded size."""
+        """Append a stderr line, keeping `info.texts` within bounded size."""
         if len(msg) > self.MAX_MESSAGE_CHARS:
             msg = msg[:self.MAX_MESSAGE_CHARS] + '... [truncated]'
 

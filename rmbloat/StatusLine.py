@@ -9,7 +9,7 @@ Both phases run for seconds to minutes, and each keeps to one self-contained sta
   and final states are written as ordinary lines, which keeps log files readable.
 
 A single, always-terminated line means whatever prints next (for example the
-``Starting concurrent ffprobe`` message on stdout) starts on its own row,
+`Starting concurrent ffprobe` message on stdout) starts on its own row,
 a phase that ends early leaves no half-drawn line behind when curses takes over,
 and the last percentage written is the terminal state.
 """
@@ -27,7 +27,7 @@ def _is_tty() -> bool:
 
 
 def _flush() -> None:
-    """Flush stderr, tolerating wrappers that do not expose ``flush``."""
+    """Flush stderr, tolerating wrappers that do not expose `flush`."""
     flush = getattr(sys.stderr, 'flush', None)
     if flush is not None:
         flush()
@@ -36,7 +36,7 @@ def _flush() -> None:
 def _fit(text: str) -> str:
     """Truncate *text* so an in-place rewrite cannot wrap onto a second row.
 
-    A wrapped status line breaks ``\\r`` based rewriting: the cursor returns to
+    A wrapped status line breaks `\\r` based rewriting: the cursor returns to
     the start of the last physical row and leaves the wrapped remnant above it.
     Keeping the text narrower than the terminal avoids that entirely.
     """
@@ -53,7 +53,7 @@ def begin(text: str) -> None:
     """Show *text* as the current status.
 
     On a terminal this leaves the cursor on an unterminated line
-    so the next :func:`update` or :func:`end` rewrites it in place.
+    so the next `update` or `end` rewrites it in place.
     """
     if _is_tty():
         sys.stderr.write(f"\r{_fit(text)}\033[K")

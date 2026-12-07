@@ -6,14 +6,14 @@ is defined once instead of drifting between the probe and encode paths.
 
 Two layers are provided:
 
-* **Container hardening** (:func:`harden_container_args`)
+* **Container hardening** (`harden_container_args`)
   - flags added to the existing docker/podman wrapper.
   The container root filesystem is read-only,
   the network is disabled, capabilities are dropped, and the PID count is bounded.
   The caller still supplies the image, user, device, and bind mounts.
-* **Local sandboxing** (:func:`wrap_local`) - an optional bubblewrap
+* **Local sandboxing** (`wrap_local`) - an optional bubblewrap
   or systemd-run wrapper for the default host-ffmpeg path,
-  plus environment scrubbing and (via ``exec_limits.py``) resource limits.
+  plus environment scrubbing and (via `exec_limits.py`) resource limits.
 
 The limits are deliberately conservative in what they *forbid* and generous in what
 they *allow*: VA-API drivers reserve large address space and x265 spawns many threads,
@@ -87,7 +87,7 @@ SAFE_ENV_KEYS = (
 
 @dataclass
 class CappedResult:
-    """Result of :func:`run_capped`."""
+    """Result of `run_capped`."""
 
     returncode: int
     stdout: bytes
@@ -103,21 +103,21 @@ def harden_container_args(use_acceleration: bool = False,
                           ipc_mode: str = DEFAULT_IPC_MODE) -> list:
     """Return the isolation flags shared by every container invocation.
 
-    ``--read-only`` needs writable scratch space,
-    so ``/tmp`` and ``/run`` are overlaid with noexec tmpfs
-    mounts and ``/dev/shm`` is enlarged with ``--shm-size``.
+    `--read-only` needs writable scratch space,
+    so `/tmp` and `/run` are overlaid with noexec tmpfs
+    mounts and `/dev/shm` is enlarged with `--shm-size`.
     VA-API historically uses shared memory for buffer hand-off;
     the default 64 MB is too small for 4K surfaces.
 
-    ``use_acceleration`` records the caller's intent but adds nothing
-    here: the render node is exposed with ``--device`` by the caller,
+    `use_acceleration` records the caller's intent but adds nothing
+    here: the render node is exposed with `--device` by the caller,
     which is the only place that knows the node path.
 
-    The IPC namespace must therefore stay ``private`` rather than
-    ``none``: ``none`` removes the shared-memory segment outright,
-    so the enlarged ``--shm-size`` would be ignored
+    The IPC namespace must therefore stay `private` rather than
+    `none`: `none` removes the shared-memory segment outright,
+    so the enlarged `--shm-size` would be ignored
     and hardware encoding of large frames could fail.
-    ``private`` is just as isolated from the host as ``none``.
+    `private` is just as isolated from the host as `none`.
     """
     args = [
         '--network', 'none',
@@ -158,11 +158,11 @@ def _limits_helper_path() -> str | None:
 
 def apply_limits(argv: Sequence[str], fsize: int | None = None,
                  address_space: int | None = None) -> list:
-    """Prefix ``argv`` with the rlimit helper.
+    """Prefix `argv` with the rlimit helper.
 
-    The helper is a separate executable because ``preexec_fn``
+    The helper is a separate executable because `preexec_fn`
     is documented as unsafe in a multithreaded process, which rmbloat always is.
-    The helper ``exec``s the real command, so it does not add a persistent process.
+    The helper `exec`s the real command, so it does not add a persistent process.
     """
     helper = _limits_helper_path()
     executable = sys.executable
@@ -198,9 +198,9 @@ def _bwrap_works() -> bool:
 
 
 def detect_local_sandbox(preference: str = 'auto') -> str:
-    """Resolve a local sandbox strategy to ``bwrap``, ``systemd``, or ``none``.
+    """Resolve a local sandbox strategy to `bwrap`, `systemd`, or `none`.
 
-    ``auto`` deliberately does not select systemd-run:
+    `auto` deliberately does not select systemd-run:
     its stdio and scope semantics vary between releases,
     and a failed wrapper would break every encode.
     Users who want it can request it explicitly.
@@ -224,11 +224,11 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
     """Wrap a local ffmpeg/ffprobe argv in an optional sandbox.
 
     bubblewrap gets a read-only view of the whole filesystem (so
-    shared libraries and fonts resolve) with only ``outdir`` writable.
+    shared libraries and fonts resolve) with only `outdir` writable.
     The media directory is therefore readable but not writable, and the network is unshared.
     systemd-run gets the equivalent properties.
 
-    ``outdir`` must be the directory the output file is actually written into,
+    `outdir` must be the directory the output file is actually written into,
     and it must exist on the host: it is the single writable path inside the sandbox,
     so binding anything else leaves ffmpeg unable to create its output.
     """
@@ -245,7 +245,7 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
         # or media that happens to live under /tmp (or /run)
         # becomes invisible and bwrap cannot even chdir to it.
         # Only masked paths are re-bound read-only;
-        # everything else is already visible through ``--ro-bind /``.
+        # everything else is already visible through `--ro-bind /`.
         seen = set()
         for path in (*input_dirs, workdir):
             if not path:
@@ -257,7 +257,7 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
                 seen.add(real)
                 wrapped.extend(['--ro-bind', real, real])
         if outdir:
-            # The bind must follow the ``--tmpfs /tmp`` above: mounts are applied in order,
+            # The bind must follow the `--tmpfs /tmp` above: mounts are applied in order,
             # so a bind of a path under /tmp placed earlier
             # would be covered by the empty tmpfs,
             # and the output directory would silently not exist inside the sandbox.
@@ -296,9 +296,9 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
 
 
 def terminate_process_group(process, grace: float = 2.0) -> None:
-    """Terminate ``process`` and every descendant, then reap it.
+    """Terminate `process` and every descendant, then reap it.
 
-    A plain ``terminate()``/``kill()`` only signals the direct child,
+    A plain `terminate()`/`kill()` only signals the direct child,
     which leaves ffmpeg alive when the child is a bwrap/systemd/docker wrapper.
     """
     if process is None or process.poll() is not None:
@@ -336,10 +336,10 @@ def terminate_process_group(process, grace: float = 2.0) -> None:
 
 
 def create_private_work_dir(parent: str) -> str | None:
-    """Create a 0700 work directory next to the media, or return ``None``.
+    """Create a 0700 work directory next to the media, or return `None`.
 
     Keeping it on the media's filesystem preserves the atomic
-    same-filesystem install done by ``_execute_file_swap``;
+    same-filesystem install done by `_execute_file_swap`;
     a cache-directory temp would turn the final install into a copy.
     """
     try:
@@ -351,7 +351,7 @@ def create_private_work_dir(parent: str) -> str | None:
 
 
 def remove_private_work_dir(path: str | None) -> None:
-    """Remove ``path`` only when it is empty (never delete an output)."""
+    """Remove `path` only when it is empty (never delete an output)."""
     if not path:
         return
     try:
@@ -362,7 +362,7 @@ def remove_private_work_dir(path: str | None) -> None:
 
 def _drain(stream, chunks: list, limit: int,
            overflow: threading.Event | None = None) -> None:
-    """Read ``stream`` to EOF, retaining at most ``limit`` bytes.
+    """Read `stream` to EOF, retaining at most `limit` bytes.
 
     The stream is still drained after the limit so the child cannot block on a full pipe;
     the overflow event lets the caller kill it promptly.
@@ -394,7 +394,7 @@ def run_capped(argv: Sequence[str], env: dict | None = None,
     """Run a short-lived command with bounded output and group termination.
 
     Used for ffprobe.  A crafted file can emit unbounded JSON or stderr,
-    so stdout is read only up to ``stdout_limit``;
+    so stdout is read only up to `stdout_limit`;
     exceeding it kills the whole process group instead of waiting for the timeout.
     stderr is drained in a background thread so
     the child cannot block on a full stderr pipe.

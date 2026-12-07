@@ -83,9 +83,9 @@ def store_cache_on_exit():
 def install_exit_handlers(cleanup):
     """Run *cleanup* on normal exit and on service-stop signals.
 
-    ``atexit`` covers normal termination,
-    ``sys.exit()`` and an uncaught ``KeyboardInterrupt``; SIGTERM/SIGHUP cover systemd,
-    cron, and ``kill``.  The cleanup callable must be idempotent because both paths can run.
+    `atexit` covers normal termination,
+    `sys.exit()` and an uncaught `KeyboardInterrupt`; SIGTERM/SIGHUP cover systemd,
+    cron, and `kill`.  The cleanup callable must be idempotent because both paths can run.
     """
     atexit.register(cleanup)
 
@@ -185,9 +185,9 @@ class Converter:
     def emergency_cleanup(self):
         """Abort an in-flight conversion and remove its temp file.
 
-        Registered with ``atexit`` and the SIGTERM/SIGHUP handlers.
+        Registered with `atexit` and the SIGTERM/SIGHUP handlers.
         The handler owns the active job and its temp path, so delegate to it when present;
-        ``self.job`` is aborted as a fallback when the handler was torn down first.
+        `self.job` is aborted as a fallback when the handler was torn down first.
         Safe to call more than once.
         """
         handler = getattr(self, 'job_handler', None)
@@ -206,7 +206,7 @@ class Converter:
     def _ops_note(vid, limit=96):
         """Return a compact TUI note for the latest notable Vid operation.
 
-        ``Vid.ops`` records file-swap and cleanup actions.
+        `Vid.ops` records file-swap and cleanup actions.
         Routine entries (rename/link/trash) are ignored,
         but a swap failure or trash warning must be visible
         in the UI instead of only in the serialized job log.
@@ -1041,7 +1041,7 @@ class ConvertScreen(RmbloatScreen):
     def _stop_conversions(self):
         """Abort the running job and tear down the conversion engine.
 
-        Clearing ``job_handler`` is what tells ``advance_jobs()`` to stay idle.
+        Clearing `job_handler` is what tells `advance_jobs()` to stay idle.
         It must happen even when no job is active (for example,
         the short gap between queued jobs): otherwise merely visiting History
         or Help after leaving Convert would silently resume the queue.
@@ -1112,7 +1112,7 @@ class ConvertScreen(RmbloatScreen):
 class HelpScreen(BasicHelpScreen, RmbloatScreen):
     """Help page: navigation, the spinner body, notes, fonts and CLI args.
 
-    ``BasicHelpScreen`` supplies the 3.x help shape (nav block,
+    `BasicHelpScreen` supplies the 3.x help shape (nav block,
     keys for the pushed screen, instructions, and the built-in one-time Fonts check);
     this subclass only appends rmbloat's saved CLI arguments.
     """
@@ -1131,9 +1131,9 @@ class HelpScreen(BasicHelpScreen, RmbloatScreen):
 
 
 class ThemeScreen(Theme.create_picker_screen(RmbloatScreen, cycle_key='t')):
-    """Theme picker over the library palettes, including ``mono``.
+    """Theme picker over the library palettes, including `mono`.
 
-    ``mono`` is a real theme in 3.x, so the generated picker previews it and names it
+    `mono` is a real theme in 3.x, so the generated picker previews it and names it
     in the header without any application pseudo-theme.
     """
 
@@ -1180,7 +1180,7 @@ class HistoryScreen(RmbloatScreen):
 
         New entries are filtered as they arrive,
         so an active search never keeps showing a stale
-        ``filtered_entries`` window until the search text is edited.
+        `filtered_entries` window until the search text is edited.
         """
         if self.window_of_logs is None:
             self.window_of_logs, self.window_state = lg.get_window_of_entries(
@@ -1428,7 +1428,7 @@ class HistoryScreen(RmbloatScreen):
 
 
 def bounded_int(low, high, label):
-    """Build an ``argparse`` ``type=`` converter with an inclusive range."""
+    """Build an `argparse` `type=` converter with an inclusive range."""
     def convert(text):
         try:
             value = int(text)

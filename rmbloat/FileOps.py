@@ -14,8 +14,8 @@ HISTORY_EXPORT_MAX_AGE_SECS = 7 * 24 * 60 * 60
 def history_export_dir():
     """Return the per-user cache directory for clipboard fallback exports.
 
-    Uses ``$XDG_CACHE_HOME`` when set (falling back to
-    ``~/.cache``) instead of a world-writable ``/tmp`` path,
+    Uses `$XDG_CACHE_HOME` when set (falling back to
+    `~/.cache`) instead of a world-writable `/tmp` path,
     so one user cannot read another user's copied log
     entries or pre-create the destination as a symlink.
     """
@@ -32,16 +32,16 @@ def _is_history_export(name):
 def _prune_history_exports(export_dir, keep=HISTORY_EXPORT_MAX_FILES,
                            max_age=HISTORY_EXPORT_MAX_AGE_SECS, now=None,
                            protect=None):
-    """Delete old ``rmbloat-export-*.txt`` files; return how many were removed.
+    """Delete old `rmbloat-export-*.txt` files; return how many were removed.
 
     * The exports are throwaway copies of log entries
       that contain media paths and ffmpeg output,
       so a bounded store is both a privacy and a disk-usage fix.
-    * The newest ``keep`` files survive, as does anything younger than ``max_age``;
+    * The newest `keep` files survive, as does anything younger than `max_age`;
       everything else is unlinked.
-    * ``protect`` names the file that must never be removed (the export just written),
+    * `protect` names the file that must never be removed (the export just written),
       which also disambiguates equal mtimes.
-    * Only regular files created by :func:`write_history_export` are considered,
+    * Only regular files created by `write_history_export` are considered,
       and every failure is ignored: housekeeping must never fail a copy.
     """
     now = time.time() if now is None else now
@@ -62,7 +62,7 @@ def _prune_history_exports(export_dir, keep=HISTORY_EXPORT_MAX_FILES,
         return 0
 
     # Newest first, with the protected file pinned to the front.
-    # mtimes can collide within one second, so ``protect`` cannot rely on sorting alone.
+    # mtimes can collide within one second, so `protect` cannot rely on sorting alone.
     candidates.sort(key=lambda item: (item[1] != protect, -item[0]))
     removed = 0
     for index, (mtime, path) in enumerate(candidates):
@@ -77,9 +77,9 @@ def _prune_history_exports(export_dir, keep=HISTORY_EXPORT_MAX_FILES,
 
 
 def write_history_export(text):
-    """Write ``text`` to a new private export file and return its path.
+    """Write `text` to a new private export file and return its path.
 
-    ``tempfile.mkstemp`` creates the file with mode 0600 and a unique name,
+    `tempfile.mkstemp` creates the file with mode 0600 and a unique name,
     so the export can never clobber or follow a path planted by another user.
     Previous exports are pruned after the new one is durable,
     so the directory keeps a bounded number of recent copies instead of growing forever.
@@ -198,13 +198,13 @@ def apply_timestamps(filepath, timestamps):
 
 
 def _rename_no_clobber(source_path: str, target_path: str, is_dir: bool) -> None:
-    """Rename ``source_path`` without replacing an existing destination.
+    """Rename `source_path` without replacing an existing destination.
 
-    ``os.rename()`` overwrites existing files on POSIX.
+    `os.rename()` overwrites existing files on POSIX.
     Companion renaming must never destroy an unrelated file,
     so regular files are installed with a hard link first and
     directories are renamed only after an existence check.
-    Filesystems without hard-link support fall back to a checked ``os.rename()``.
+    Filesystems without hard-link support fall back to a checked `os.rename()`.
     """
     if os.path.lexists(target_path):
         raise FileExistsError(f'destination already exists: {target_path}')
@@ -228,13 +228,13 @@ def _rename_no_clobber(source_path: str, target_path: str, is_dir: bool) -> None
 
 
 def bulk_rename(old_file_name: str, new_file_name: str, trashes: set):
-    """Renames companion files and directories beside ``old_file_name``.
+    """Renames companion files and directories beside `old_file_name`.
 
     It finds items whose non-extension part matches the non-extension part of
     `old_file_name` and renames them using the non-extension part of `new_file_name`,
     preserving the original extensions.  The search starts in the old file's directory,
     recurses only into directories whose own name matches
-    the old basename (for example ``movie.cache/``),
+    the old basename (for example `movie.cache/`),
     and never renames items in unrelated subdirectories.
     Destinations are never overwritten.
 
@@ -258,12 +258,12 @@ def bulk_rename(old_file_name: str, new_file_name: str, trashes: set):
     skip_names = set(trashes or ())
 
     def renamed_name(item_name):
-        """Return the target name for a companion item, or ``None``."""
+        """Return the target name for a companion item, or `None`."""
         current_base, extension = os.path.splitext(item_name)
         current_base2, extension2 = os.path.splitext(current_base)
         extension2 = extension2 + extension
 
-        # Full name match (often a directory such as ``movie.cache``).
+        # Full name match (often a directory such as `movie.cache`).
         if item_name == old_base_name:
             return new_base_name
 
@@ -272,11 +272,11 @@ def bulk_rename(old_file_name: str, new_file_name: str, trashes: set):
                 and item_name[:-len(special_ext)] == old_base_name):
             return new_base_name + special_ext
 
-        # Multi-part suffix such as ``movie.EMBEDDED.srt``.
+        # Multi-part suffix such as `movie.EMBEDDED.srt`.
         if current_base2 == old_base_name:
             return new_base_name + extension2
 
-        # General case: ``movie.en.srt``, ``movie.mkv``, ``movie.cache``.
+        # General case: `movie.en.srt`, `movie.mkv`, `movie.cache`.
         if current_base == old_base_name:
             return new_base_name + extension
         return None

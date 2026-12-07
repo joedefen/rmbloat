@@ -43,7 +43,7 @@ class JobHandler:
 
         8-bit and exotic pixel formats are intentionally encoded as 8-bit
         because VAAPI does not reliably convert 8-bit input to 10-bit output.
-        The ``_codec`` argument does not affect the decision.
+        The `_codec` argument does not affect the decision.
         """
         return any(tag in (pix_fmt or '')
                    for tag in ('10le', '10be', 'p010', 'p210'))
@@ -76,9 +76,9 @@ class JobHandler:
     def emergency_cleanup(self):
         """Abort the active transcode and remove its temp file on exit.
 
-        Wired to ``atexit`` and the SIGTERM/SIGHUP handlers by the application.
+        Wired to `atexit` and the SIGTERM/SIGHUP handlers by the application.
         Aborting first lets ffmpeg release the file before it is unlinked,
-        so a partially written ``TEMP.*``/``SAMPLE.*`` file cannot be left behind.
+        so a partially written `TEMP.*`/`SAMPLE.*` file cannot be left behind.
         Safe to call more than once.
         """
         job = self.job
@@ -311,11 +311,11 @@ class JobHandler:
     def _discard_pending_temp(self):
         """Drop the previous attempt's temp output and private directory.
 
-        A retry re-enters :meth:`start_transcode_job` while the failed attempt's
-        ``TEMP.*``/``SAMPLE.*`` file and its ``.rmbloat-tmp-*`` directory are still on disk.
-        :meth:`finish_transcode_job` only removes the directory of the *final* job,
+        A retry re-enters `start_transcode_job` while the failed attempt's
+        `TEMP.*`/`SAMPLE.*` file and its `.rmbloat-tmp-*` directory are still on disk.
+        `finish_transcode_job` only removes the directory of the *final* job,
         so without this every retry leaked one partial encode into the media directory.
-        The scanner deliberately ignores ``.rmbloat-*`` names, so nothing surfaced the leak.
+        The scanner deliberately ignores `.rmbloat-*` names, so nothing surfaced the leak.
         """
         temp_file = getattr(self, 'temp_file', None)
         if temp_file:
@@ -334,12 +334,12 @@ class JobHandler:
     def _install_sample(temp_file: str, sample_target: str) -> bool:
         """Move a finished sample beside its source; return True if replaced.
 
-        The destination is deterministic (``SAMPLE.<crf>.<standard_name>``),
+        The destination is deterministic (`SAMPLE.<crf>.<standard_name>`),
         so sampling the same source twice at the same quality addresses the same file.
         That file is a previous sample - possibly a truncated leftover
         from a crash - so replacing it is the intended action.
         Refusing would report a perfectly good transcode as an error.
-        A directory at the destination is still refused, and ``os.replace`` is atomic,
+        A directory at the destination is still refused, and `os.replace` is atomic,
         so the old sample is never left half-deleted.
         """
         if not os.path.lexists(sample_target):
@@ -355,7 +355,7 @@ class JobHandler:
         """Start a transcoding job using the Threaded TranscodeThread.
 
         All paths are resolved against the source video's directory.
-        The old implementation called ``os.chdir()`` here
+        The old implementation called `os.chdir()` here
         and never restored the process working directory,
         which is unsafe once the TUI and ffmpeg worker threads run concurrently.
         """

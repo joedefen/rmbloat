@@ -38,10 +38,10 @@ def default_cache_dir():
     """Returns the per-user XDG cache directory for the probe cache.
 
     The cache contains absolute media paths and ffmpeg-derived metadata,
-    so it belongs in ``$XDG_CACHE_HOME/rmbloat`` (``~/.cache/rmbloat`` by
-    default) rather than the configuration directory or a shared ``/tmp``.
-    The ``.lock`` file lives here too,
-    and :func:`rmbloatd` derives its path from this function.
+    so it belongs in `$XDG_CACHE_HOME/rmbloat` (`~/.cache/rmbloat` by
+    default) rather than the configuration directory or a shared `/tmp`.
+    The `.lock` file lives here too,
+    and `rmbloatd` derives its path from this function.
     """
     base = os.environ.get('XDG_CACHE_HOME') or os.path.join(
         os.path.expanduser('~'), '.cache')
@@ -49,10 +49,10 @@ def default_cache_dir():
 
 
 def default_lock_path(cache_file_name=DEFAULT_CACHE_FILE_NAME):
-    """Returns the path of the single-instance lock used by :class:`ProbeCache`.
+    """Returns the path of the single-instance lock used by `ProbeCache`.
 
     This is the exact path the application acquires,
-    so external tools such as ``rmbloatd`` can
+    so external tools such as `rmbloatd` can
     detect a running instance without hardcoding it.
     """
     return os.path.join(default_cache_dir(), cache_file_name) + ".lock"
@@ -90,7 +90,7 @@ class ProbeCache:
         if cache_dir_name is None:
             cache_dir_name = default_cache_dir()
         # Keep the cache directory private: entries expose the user's media paths.
-        # ``mode`` and the explicit chmod cover an older
+        # `mode` and the explicit chmod cover an older
         # directory created under a permissive umask.
         os.makedirs(cache_dir_name, mode=0o700, exist_ok=True)
         try:
@@ -123,7 +123,7 @@ class ProbeCache:
     def _acquire_instance_lock(self):
         """Acquire exclusive lock - only one rmbloat instance can run"""
         try:
-            # O_CREAT only: the lock file carries no data (the ``flock`` is the lock),
+            # O_CREAT only: the lock file carries no data (the `flock` is the lock),
             # so there is no reason to truncate a file another instance may still hold open.
             fd = os.open(self.lock_path,
                          os.O_WRONLY | os.O_CREAT, 0o600)
@@ -149,9 +149,9 @@ class ProbeCache:
     def _release_instance_lock(self):
         """Release the instance lock, leaving the lock file in place.
 
-        The file itself is not the lock -- the ``flock`` is
+        The file itself is not the lock -- the `flock` is
         -- so it is left behind unlocked,
-        which is also the state the ``rmbloatd`` staleness check
+        which is also the state the `rmbloatd` staleness check
         expects (an unlocked file means no instance is running).
         """
         if self._lock_file:
@@ -182,9 +182,9 @@ class ProbeCache:
         """Best-effort int conversion for ffprobe fields.
 
         ffprobe reports some numbers as strings, may omit them entirely,
-        and emits placeholders such as ``'N/A'`` for unusual or truncated files.
-        Returning ``default`` instead of raising keeps such values from
-        bypassing the probe error path with ``TypeError``/``ValueError``.
+        and emits placeholders such as `'N/A'` for unusual or truncated files.
+        Returning `default` instead of raising keeps such values from
+        bypassing the probe error path with `TypeError`/`ValueError`.
         """
         try:
             return int(value)
@@ -437,17 +437,17 @@ class ProbeCache:
                 raw_data = {}
 
             # Validate and migrate to the current format: absolute file path -> {size_str -> probe_dict}
-            # Old format entries are re-keyed here using their stored ``folder`` field.
+            # Old format entries are re-keyed here using their stored `folder` field.
             with self._cache_lock:
                 self.cache_data = {}
                 for key, value in raw_data.items():
                     if not isinstance(value, dict):
-                        # Legacy flat ``full path -> probe_dict`` entries are discarded.
+                        # Legacy flat `full path -> probe_dict` entries are discarded.
                         continue
 
                     # Value must be a mapping of size keys to probe dicts.
                     # Drop keys from older schemas (such as the removed
-                    # write-only ``customs`` field) so upgrading does
+                    # write-only `customs` field) so upgrading does
                     # not throw away an otherwise valid probe cache.
                     valid_sizes = {}
                     for size_key, probe_dict in value.items():
@@ -597,7 +597,7 @@ class ProbeCache:
     def get(self, filepath: str) -> Probe | None:
         """Primary entry point.  Tries the cache first (absolute path + size),
         then runs ffprobe, stores the result, and returns it.
-        ``None`` means "not a usable video": the file is missing,
+        `None` means "not a usable video": the file is missing,
         has no video stream (that verdict is cached), or the probe failed.
         """
         meta = self._get_valid_entry(filepath)
@@ -694,7 +694,7 @@ class ProbeCache:
         Files that produce no metadata (missing, audio-only,
         or otherwise not a probeable video) are omitted
         from the returned mapping and reported on stderr,
-        so callers never have to handle a ``None`` probe.
+        so callers never have to handle a `None` probe.
         A file whose lack of a video stream is already cached is reported
         as a single aggregate count: naming thousands of audio tracks
         on every scan would bury the files that actually need attention.

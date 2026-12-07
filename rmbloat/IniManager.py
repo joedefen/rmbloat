@@ -63,7 +63,7 @@ class IniManager:
 
     @staticmethod
     def default_config_dir(app_name):
-        """Returns the conventional per-user configuration directory for ``app_name``."""
+        """Returns the conventional per-user configuration directory for `app_name`."""
         return Path.home() / ".config" / app_name
 
     def _determine_config_path(self):
@@ -130,9 +130,9 @@ class IniManager:
         """Writes configuration values FROM the object attributes (self.vals) TO the INI file.
         This saves the object's current state to disk.
 
-        Returns ``True`` when the new configuration was durably
-           installed and ``False`` when it could not be written (full disk,
-           read-only config directory, a failed ``os.replace``).
+        Returns `True` when the new configuration was durably
+           installed and `False` when it could not be written (full disk,
+           read-only config directory, a failed `os.replace`).
         """
         config = configparser.ConfigParser()
         config[self.SECTION] = {}

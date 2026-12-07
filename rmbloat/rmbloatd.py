@@ -5,7 +5,7 @@ import shlex
 import sys
 
 if __package__ in (None, ""):
-    # Executed directly (``python rmbloat/rmbloatd.py``): make the package
+    # Executed directly (`python rmbloat/rmbloatd.py`): make the package
     # importable so the lock path stays in sync with the application.
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from rmbloat.ProbeCache import default_lock_path

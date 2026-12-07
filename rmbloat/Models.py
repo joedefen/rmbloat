@@ -73,7 +73,7 @@ class Vid:
 
     def descr_str(self):
         """ return the descr string for adorning progress """
-        # A run only gets its ``descr`` later (JobHandler sets 'initial run'),
+        # A run only gets its `descr` later (JobHandler sets 'initial run'),
         # and `start_new_run()` leaves it None, so tolerate both that and an empty runs list
         # instead of raising TypeError/IndexError.
         if not self.runs:
