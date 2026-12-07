@@ -9,9 +9,10 @@ import sys
 from .VideoParser import VideoParser
 
 VIDEO_EXTENSIONS = {
-    '.mp4', '.mov', '.mkv', '.avi', '.webm', '.flv',
-    '.wmv', '.mpg', '.mpeg', '.3gp', '.m4v', '.ts',
-    '.vob', '.ogv', '.m2ts', '.mts'
+    '.mp4', '.mov', '.mkv', '.mk3d', '.avi', '.divx', '.webm', '.mxf',
+    '.wmv', '.asf', '.mpg', '.mpeg', '.ps', '.m2p', '.m1v', '.m2v',
+    '.3gp', '.m4v', '.ts', '.mts', '.m2ts', '.vob', '.ogv',
+    '.flv', '.qt', '.rm', '.rmvb'
 }
 
 # Filename prefixes to skip during processing (treated as non-video files).

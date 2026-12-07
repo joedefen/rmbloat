@@ -62,6 +62,11 @@ Options worth setting deliberately:
 - Run `rmbloat --help` for the complete list, including display, theme, sandbox, and override options.
 - For unattended or scheduled runs, see [Running rmbloat as a Daemon](docs/running-as-daemon.md).
 
+## Video Formats
+
+- Supported: `.mkv`, `.mk3d`, `.mp4`, `.m4v`, `.mov`, `.qt`, `.avi`, `.divx`, `.webm`, `.mxf`, `.ts`, `.mts`, `.m2ts`, `.mpg`, `.mpeg`, `.ps`, `.m2p`, `.m1v`, `.m2v`, `.vob`, `.flv`, `.wmv`, `.asf`, `.rm`, `.rmvb`, `.ogv`, `.3gp`.
+- Not supported (not exhaustive): `.evo`, `.ogm`, `.ogg`, `.swf`, `.wm`, `.wmx`, `.movhd`, `.movx`, `.xvid`, `.x264`; these are obsolete or audio-first containers, codec labels rather than containers, or non-standard aliases whose video handling is unreliable in practice.
+
 ## The Interface
 
 The usual workflow is:
