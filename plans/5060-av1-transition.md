@@ -25,13 +25,18 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 - Backends: `vaapi` (iGPU), `nvenc` (NVIDIA), `sw` (software). The chooser picks the backend; the operator picks the codec.
 - `--codec {hevc,av1}`, default `hevc` for older-client compatibility.
 - Encoder map: HEVC = `hevc_vaapi` / `hevc_nvenc` / `libx265`; AV1 = `av1_nvenc` / `libsvtav1` (no VA-API AV1; the iGPU has none).
-- Quality is one `-q` value clamped per codec: 0-51 for HEVC, 0-63 for AV1; the resolution adjustment stays, the VA-API QP table applies to VA-API only.
+- Quality is one `-q` value: HEVC stays on 0-51 (VA-API QP table applies), AV1 clamps to 0-63 and adds an offset of 10 so the same `-q` lands at the same bitrate.
 - Presets map per backend: software name for `libx265`, SVT number for `libsvtav1`, VA-API name mapping for the iGPU, and `pN` for NVENC.
 - AV1 defaults to 10-bit (`yuv420p10le` software, `p010le` NVENC) even from an 8-bit source; HEVC keeps the source-bit-depth rule.
 - NVENC emits `-rc vbr -cq <q> -preset pN -tune hq -pix_fmt <fmt>`; `-cq` replaces `-qp` for NVENC and `-crf` for software.
 - Container run exposes `--gpus all` for NVENC and `--device=/dev/dri:/dev/dri` for VA-API; detection probes an actual encode with the same flags a real run uses.
 - Naming: the codec tag is `x265` for HEVC and `av1` for AV1; the `-cq` tag is `.cqNN.` beside `.qpNN.`/`.crfNN.`; the `.cmf<quality>` placeholder swap is unchanged.
 - AV1 sources are treated as allowed while the target codec is `av1`, so they are skipped rather than re-encoded.
+
+## Quality calibration (2026-12-22)
+
+- 30 s 1080p sample (`Recap.S01E02`): HEVC VA-API QP30 was 2360 kbps; `av1_nvenc` gave 5941 (CQ28), 3434 (CQ34), 2338 (CQ38), 1604 (CQ42); `libsvtav1` gave 4736 (CRF28), 2632 (CRF36), 1657 (CRF42).
+- Decision: AV1 adds 10 to `-q` before clamping (so `-q 28` maps to CQ/CRF 38 and matches HEVC QP30 size); the first AV1 batch ran without this and came out about 3x larger than the old x265 files.
 
 ## Work plan
 
@@ -73,7 +78,7 @@ Verified 2026-12-22: an AV1-target name comes out `Show.Name.s01e01.1080p.av1.cm
 - [ ] Software AV1 sample on a machine or strategy without NVENC uses `libsvtav1` and also probes as `av1` 10-bit.
 - [ ] A second pass skips the AV1 file (no AV1-to-AV1), and the default HEVC run emits the same command as before this change.
 - [ ] Both an 8-bit and a 10-bit source yield 10-bit AV1; `-q 60` is accepted with `--codec av1` and rejected with `--codec hevc`.
-- [ ] Batch sample on a real folder: shrink clears `min_shrink_pct`, the quality tag reflects `-cq`/`-crf`/`-qp`, and backup/trash settings behave as before.
+- [ ] Batch sample on a real folder after the AV1 +10 offset: shrink clears `min_shrink_pct`, the quality tag reflects `-cq`/`-crf`/`-qp`, and backup/trash settings behave as before.
 - [ ] Release notes rows written for the new `--codec` flag, the `-a` choices change, and the `av1` filename tag.
 
 ## Notes

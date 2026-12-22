@@ -6,4 +6,4 @@ the `./bless` release gate reads it without importing the package,
 and every built artifact reports it.
 """
 
-__version__ = "1.0.7"
+__version__ = "1.1.0"

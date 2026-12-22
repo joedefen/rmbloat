@@ -81,6 +81,12 @@ class FfmpegChooser:
     # Highest quality value each codec accepts: AV1 uses CRF 0-63
     QUALITY_MAX = {'hevc': 51, 'h264': 51, 'vp9': 51, 'av1': 63}
 
+    # AV1 quantizers are not on the HEVC scale.  Measured on a 1080p sample,
+    # HEVC VA-API QP30 was ~2.4 Mbps, av1_nvenc CQ28 was ~5.9 Mbps, and
+    # CQ38/SVT-AV1 CRF38 matched HEVC's bitrate, so the operator's `-q`
+    # plus this offset keeps the same size intent across codecs.
+    AV1_QUALITY_OFFSET = 10
+
     # Preset vocabularies: NVENC uses p1-p7 and SVT-AV1 uses 0-13
     NVENC_PRESETS = {
         'ultrafast': 'p1', 'superfast': 'p1', 'veryfast': 'p2', 'faster': 'p3',
@@ -939,7 +945,8 @@ class FfmpegChooser:
          *  base_crf: Operator quality value, clamped to the codec's range.
          *  acceleration: When True, apply the VA-API QP mapping.
          *  height: Source height in pixels, which adjusts the target.
-         *  codec: Target codec, which sets the maximum (51 or 63).
+         *  codec: Target codec, which sets the scale (AV1 adds an offset,
+                HEVC maps to QP on VA-API).
 
         Returns: Quality value accepted by the encoder.
         """
@@ -958,7 +965,9 @@ class FfmpegChooser:
 
         # VA-API QP mapping (the "VA-API Tax"): QP 30 != CRF 28, so the
         # hardware path needs a lower number to match software quality.
-        if acceleration:
+        if codec == 'av1':
+            target += self.AV1_QUALITY_OFFSET
+        elif acceleration:
             mapping = {
                 14: 16, 15: 17, 16: 18, 17: 19, 18: 20,
                 19: 21, 20: 22, 21: 23, 22: 24, 23: 25,

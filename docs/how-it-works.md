@@ -43,7 +43,7 @@ The `-q` value is adjusted by resolution, then mapped to the encoder's scale:
 
 So with the default `-q 28`, a 1080p file uses 28, a 352p file uses 24, and a 4K file uses 30. The higher pixel count of 4K allows efficient compression without visible loss.
 
-Software encoders use CRF, NVENC uses CQ, and VA-API uses QP; `rmbloat` maps between them so quality stays consistent across strategies. Mapping usually adds about 2 points, so `-q 28` becomes roughly QP 30 on VA-API.
+Software encoders use CRF, NVENC uses CQ, and VA-API uses QP; `rmbloat` maps between them so quality stays consistent across strategies. Mapping usually adds about 2 points, so `-q 28` becomes roughly QP 30 on VA-API. AV1 quantizers are on a 0-63 scale, so `--codec av1` adds 10 to the `-q` value and lands at a comparable bitrate.
 
 ## Logging
 
