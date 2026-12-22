@@ -38,13 +38,15 @@ class JobHandler:
     sample_seconds = 30
 
     @staticmethod
-    def should_use_10bit(pix_fmt, _codec=None):
-        """Return True only when the source is already 10-bit.
+    def should_use_10bit(pix_fmt, codec=None):
+        """Return whether the output should be 10-bit.
 
-        8-bit and exotic pixel formats are intentionally encoded as 8-bit
-        because VAAPI does not reliably convert 8-bit input to 10-bit output.
-        The `_codec` argument does not affect the decision.
+        AV1 always encodes 10-bit.  HEVC follows the source: an 8-bit or
+        exotic pixel format stays 8-bit because VAAPI does not reliably
+        convert 8-bit input to 10-bit output.
         """
+        if codec == 'av1':
+            return True
         return any(tag in (pix_fmt or '')
                    for tag in ('10le', '10be', 'p010', 'p210'))
 
@@ -156,19 +158,27 @@ class JobHandler:
 
     @staticmethod
     def is_allowed_codec(opts, probe):
-        """ Return whether the codec is 'allowed' """
+        """Return whether the source codec is already converted.
+
+        With an AV1 target, an AV1 source is allowed so it is skipped rather
+        than encoded again, whatever `--allowed-codecs` says.
+        """
         if not probe:
             return True
         if not re.match(r'^[a-z]\w*$', probe.codec, re.IGNORECASE):
             # if not a codec name (e.g., "---"),
             # then it is OK in the sense we will not choose it as an exception
             return True
-        codec_ok = bool(opts.allowed_codecs == 'all')
+        if opts.allowed_codecs == 'all':
+            return True
+        target = getattr(opts, 'codec', 'hevc')
+        if target == 'av1' or opts.allowed_codecs == 'av1':
+            return bool(probe.codec == 'av1')
         if opts.allowed_codecs == 'x265':
-            codec_ok = bool(probe.codec in ('hevc',))
+            return bool(probe.codec in ('hevc',))
         if opts.allowed_codecs == 'x26*':
-            codec_ok = bool(probe.codec in ('hevc','h264'))
-        return codec_ok
+            return bool(probe.codec in ('hevc', 'h264'))
+        return False
 
 
     def check_job_status(self, job):
@@ -435,7 +445,8 @@ class JobHandler:
         params = self.chooser.make_namespace(
             input_file=video_path,
             output_file=temp_file,
-            use_10bit=self.should_use_10bit(probe.pix_fmt, probe.codec),
+            codec=self.opts.codec,
+            use_10bit=self.should_use_10bit(probe.pix_fmt, self.opts.codec),
             error_tolerant=retry_with_error_tolerance
         )
 

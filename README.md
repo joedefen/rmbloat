@@ -41,9 +41,10 @@ Options worth setting deliberately:
 | Option | Purpose | Default |
 |--------|---------|---------|
 | `-b, --bloat-thresh` | Minimum bloat score to select | 1600 |
-| `-q, --quality` | Output quality (CRF 0-51; lower is better) | 28 |
+| `-q, --quality` | Output quality (CRF 0-51 HEVC, 0-63 AV1; lower is better) | 28 |
 | `-H, --max-height` | Downscale videos taller than this many pixels | 65536 |
-| `-a, --allowed-codecs` | Codecs eligible for conversion (`x26*`, `x265`, `all`) | x265 |
+| `-a, --allowed-codecs` | Source codecs already converted (`x26*`, `x265`, `av1`, `all`) | x265 |
+| `--codec` | Output codec (`hevc`, `av1`) | hevc |
 | `-m, --min-shrink-pct` | Replace only if the result is at least this much smaller | 10 |
 | `-B, --keep-backup` | Rename originals to `ORIG.{videofile}` instead of deleting | off |
 | `--use-trash` | Send originals to the trash | off |

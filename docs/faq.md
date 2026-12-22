@@ -45,4 +45,4 @@ Replacement is transactional: a failed conversion leaves the original untouched,
 
 ## What about AV1 codec support?
 
-`rmbloat` targets H.265/HEVC for broad playback support and mature hardware encoding. AV1 compresses better but encodes more slowly, has limited hardware support, and is not yet supported as an output codec.
+H.265/HEVC stays the default for broad playback support. `--codec av1` writes 10-bit AV1 with `av1_nvenc` when NVENC is available and `libsvtav1` otherwise; AV1 sources are then skipped as already converted.

@@ -50,10 +50,12 @@ Verified 2026-12-22: chooser detects `av1_nvenc` and `hevc_nvenc` on the 5060, p
 
 ### B. Operator surface
 
-- [ ] Add `--codec {hevc,av1}` to argparse and `IniManager`, default `hevc`, saved by `-S`, and shown in the startup summary.
-- [ ] Make `-q/--quality` bounds and help follow the selected codec (0-51 HEVC, 0-63 AV1).
-- [ ] Extend `is_allowed_codec` so an `av1` source is allowed when the target is `av1`.
-- [ ] Extend `-a/--allowed-codecs` choices and `should_use_10bit` (AV1 always 10-bit).
+- [x] Add `--codec {hevc,av1}` to argparse and `IniManager`, default `hevc`, saved by `-S`, and shown in the startup summary.
+- [x] Make `-q/--quality` bounds and help follow the selected codec (0-51 HEVC, 0-63 AV1).
+- [x] Extend `is_allowed_codec` so an `av1` source is allowed when the target is `av1`.
+- [x] Extend `-a/--allowed-codecs` choices and `should_use_10bit` (AV1 always 10-bit).
+
+Verified 2026-12-22: `--codec` and `-a av1` parse and persist in `config.ini`, `-q 60` is rejected for HEVC and accepted for AV1, an AV1 source is allowed only with an AV1 target (or `-a all`), and AV1 forces 10-bit from an 8-bit source; README and the FAQ now describe the option.
 
 ### C. Naming and bookkeeping
 

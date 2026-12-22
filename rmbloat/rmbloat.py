@@ -163,6 +163,7 @@ class Converter:
     def build_options_suffix(self):
         """Build the options suffix string for display."""
         parts = []
+        parts.append(f'C={self.opts.codec}')
         parts.append(f'Q={self.opts.quality}')
         parts.append(f'Shr>={self.opts.min_shrink_pct}')
         if self.opts.sample:
@@ -1457,6 +1458,7 @@ def main(args=None) -> int:
         ini = IniManager(app_name='rmbloat',
                                allowed_codecs='x265',
                                bloat_thresh=1600,
+                               codec='hevc',
                                files=[],  # Default video collection paths
                                full_speed=False,
                                keep_backup=False,
@@ -1479,8 +1481,12 @@ def main(args=None) -> int:
         # config options
         parser.add_argument('-a', '--allowed-codecs',
                     default=vals.allowed_codecs,
-                    choices=('x26*', 'x265', 'all'),
-                    help=f'allowed codecs [dflt={vals.allowed_codecs}]')
+                    choices=('x26*', 'x265', 'av1', 'all'),
+                    help=f'codecs already converted [dflt={vals.allowed_codecs}]')
+        parser.add_argument('--codec',
+                    default=vals.codec,
+                    choices=('hevc', 'av1'),
+                    help=f'output codec [dflt={vals.codec}]')
         parser.add_argument('-b', '--bloat-thresh',
                     default=vals.bloat_thresh, type=int,
                     help='bloat threshold to convert'
@@ -1535,8 +1541,8 @@ def main(args=None) -> int:
                         + f' [dflt={vals.prefer_strategy}]')
         parser.add_argument('-q', '--quality',
                     default=vals.quality,
-                    type=bounded_int(0, 51, 'quality (CRF)'),
-                    help=f'output quality (CRF, 0-51) [dflt={vals.quality}]')
+                    type=bounded_int(0, 63, 'quality (CRF)'),
+                    help=f'output quality (CRF: 0-51 HEVC, 0-63 AV1) [dflt={vals.quality}]')
         saved_sandbox = getattr(vals, 'sandbox', 'auto')
         parser.add_argument('--sandbox',
                     choices=Sandbox.SANDBOX_CHOICES,
@@ -1565,7 +1571,8 @@ def main(args=None) -> int:
 
         # run-time options
         parser.add_argument('-S', '--save-defaults', action='store_true',
-                    help='save the -B/-b/-p/-q/-a/-F/-H/-m/-M options and file paths as defaults')
+                    help='save the -B/-b/-p/-q/-a/-F/-H/-m/-M/--codec options'
+                         ' and file paths as defaults')
         parser.add_argument('--auto-hr', type=float, default=None,
                     help='Auto mode: run unattended for specified hours, '
                          'auto-select [X] files and auto-start conversions')
@@ -1582,6 +1589,10 @@ def main(args=None) -> int:
             files_help += f' [dflt: {", ".join(vals.files)}]'
         parser.add_argument('files', nargs='*', help=files_help)
         opts = parser.parse_args(args)
+        max_quality = FfmpegChooser.QUALITY_MAX[opts.codec]
+        if opts.quality > max_quality:
+            parser.error(f'-q/--quality {opts.quality} is above {max_quality}'
+                         f' for --codec {opts.codec}')
         display_cli.apply_display_arguments(opts, prog='rmbloat')
             # Fake as option ...
             # if this needs tuning (which I doubt) then make it an actual option.
