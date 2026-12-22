@@ -1660,7 +1660,7 @@ def main(args=None) -> int:
             exit_code = chooser.run_tests(
                 video_file=video_file,
                 duration=120,
-                show_test_encode=bool(video_file is None)  # Show example commands if no video
+                show_test_encode=True
             )
             sys.exit(exit_code)
 

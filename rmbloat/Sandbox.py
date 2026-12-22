@@ -110,8 +110,8 @@ def harden_container_args(use_acceleration: bool = False,
     the default 64 MB is too small for 4K surfaces.
 
     `use_acceleration` records the caller's intent but adds nothing
-    here: the render node is exposed with `--device` by the caller,
-    which is the only place that knows the node path.
+    here: the caller exposes the render node with `--device=/dev/dri`
+    for VA-API, or the GPU with `--gpus all` for NVENC.
 
     The IPC namespace must therefore stay `private` rather than
     `none`: `none` removes the shared-memory segment outright,
@@ -217,9 +217,29 @@ def detect_local_sandbox(preference: str = 'auto') -> str:
     return 'bwrap' if _bwrap_works() else 'none'
 
 
+def nvidia_device_nodes() -> list[str]:
+    """Return the NVIDIA device nodes that a local NVENC encode needs."""
+    fixed = {'nvidiactl', 'nvidia-modeset', 'nvidia-uvm',
+             'nvidia-uvm-tools', 'nvidia-caps'}
+    try:
+        names = sorted(os.listdir('/dev'))
+    except OSError:
+        return []
+    nodes = []
+    for name in names:
+        is_node = name in fixed or (
+            name.startswith('nvidia') and name[6:].isdigit())
+        if is_node:
+            path = os.path.join('/dev', name)
+            if os.path.exists(path):
+                nodes.append(path)
+    return nodes
+
+
 def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
                outdir: str | None = None, workdir: str | None = None,
-               allow_gpu: bool = False, render_device: str | None = None,
+               allow_gpu: bool = False, allow_nvidia: bool = False,
+               render_device: str | None = None,
                strategy: str = 'none') -> list:
     """Wrap a local ffmpeg/ffprobe argv in an optional sandbox.
 
@@ -227,6 +247,9 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
     shared libraries and fonts resolve) with only `outdir` writable.
     The media directory is therefore readable but not writable, and the network is unshared.
     systemd-run gets the equivalent properties.
+
+    `allow_gpu` exposes the VA-API render node; `allow_nvidia` exposes the
+    NVIDIA device nodes needed by NVENC.
 
     `outdir` must be the directory the output file is actually written into,
     and it must exist on the host: it is the single writable path inside the sandbox,
@@ -267,6 +290,9 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
             dri_dir = os.path.dirname(render_device)
             if dri_dir:
                 wrapped.extend(['--dev-bind', dri_dir, dri_dir])
+        if allow_nvidia:
+            for node in nvidia_device_nodes():
+                wrapped.extend(['--dev-bind', node, node])
         if workdir:
             wrapped.extend(['--chdir', workdir])
         wrapped.append('--')
@@ -287,6 +313,9 @@ def wrap_local(argv: Sequence[str], input_dirs: Sequence[str] = (),
         if allow_gpu and render_device:
             # DeviceAllow takes a space-separated "<path> <access>" value.
             wrapped.extend(['-p', f'DeviceAllow={render_device} rw'])
+        if allow_nvidia:
+            for node in nvidia_device_nodes():
+                wrapped.extend(['-p', f'DeviceAllow={node} rw'])
         if workdir:
             wrapped.extend(['-p', f'WorkingDirectory={workdir}'])
         wrapped.append('--')

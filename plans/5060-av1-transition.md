@@ -11,7 +11,7 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 - One container covers VA-API, NVENC, and software AV1; the host ffmpeg is no longer needed for any of them.
 - Removed from scope: GPU swap, driver upgrade, Whisper CUDA 12.8 build and publish, VA-API HEVC baseline.
 
-## Code baseline (not started)
+## Code baseline (before section A)
 
 - `FfmpegChooser` supports VA-API and `libx265`/`libx264` only; there is no NVENC branch, no `/dev/nvidia*` or `nvidia-smi` detection, and no `--gpus all`; container acceleration exposes `/dev/dri` only.
 - There is no `--codec` option or Ini key; the codec is fixed at `hevc` in `make_namespace`.
@@ -26,7 +26,7 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 - `--codec {hevc,av1}`, default `hevc` for older-client compatibility.
 - Encoder map: HEVC = `hevc_vaapi` / `hevc_nvenc` / `libx265`; AV1 = `av1_nvenc` / `libsvtav1` (no VA-API AV1; the iGPU has none).
 - Quality is one `-q` value clamped per codec: 0-51 for HEVC, 0-63 for AV1; the resolution adjustment stays, the VA-API QP table applies to VA-API only.
-- Presets map per encoder: software name for `libx265`/`libsvtav1`, single digit for VA-API, `pN` for NVENC.
+- Presets map per backend: software name for `libx265`, SVT number for `libsvtav1`, VA-API name mapping for the iGPU, and `pN` for NVENC.
 - AV1 defaults to 10-bit (`yuv420p10le` software, `p010le` NVENC) even from an 8-bit source; HEVC keeps the source-bit-depth rule.
 - NVENC emits `-rc vbr -cq <q> -preset pN -tune hq -pix_fmt <fmt>`; `-cq` replaces `-qp` for NVENC and `-crf` for software.
 - Container run exposes `--gpus all` for NVENC and `--device=/dev/dri:/dev/dri` for VA-API; detection probes an actual encode with the same flags a real run uses.
@@ -37,14 +37,16 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 
 ### A. Chooser backends
 
-- [ ] Detect NVIDIA in `FfmpegChooser` via `/dev/nvidia*` plus `nvidia-smi`, and record `nvenc` availability.
-- [ ] Probe `hevc_nvenc` and `av1_nvenc` with the container flags a real run uses, and fail the probe rather than fall back silently.
-- [ ] Add `--gpus all` to container args only when the NVENC backend is selected; VA-API runs keep `/dev/dri` only, and `Sandbox` documents both.
-- [ ] Build NVENC commands: `-c:v hevc_nvenc|av1_nvenc -rc vbr -cq <q> -preset pN -tune hq -pix_fmt yuv420p|p010le` (10-bit adds the AV1/HEVC 10-bit profile).
-- [ ] Add `libsvtav1` to the software path with `-crf` and an SVT numeric preset; `librav1e`/`libaom-av1` stay unused.
-- [ ] Make `_get_target_quality` codec-aware (clamp 0-51 / 0-63; QP table for VA-API only) and avoid it clobbering AV1 values.
-- [ ] Make `_map_preset` codec- and encoder-aware (SVT number for software AV1, `pN` for NVENC).
-- [ ] Extend `--chooser-tests` to show VA-API, NVENC, and software AV1 status with a sample command for each.
+- [x] Detect NVIDIA in `FfmpegChooser` via `/dev/nvidia*` plus `nvidia-smi`, and record `nvenc` availability.
+- [x] Probe `hevc_nvenc` and `av1_nvenc` with the container flags a real run uses, and fail the probe rather than fall back silently.
+- [x] Add `--gpus all` to container args only when the NVENC backend is selected; VA-API runs keep `/dev/dri` only, and `Sandbox` documents both.
+- [x] Build NVENC commands: `-c:v hevc_nvenc|av1_nvenc -rc vbr -cq <q> -preset pN -tune hq -pix_fmt yuv420p|p010le` (10-bit adds the AV1/HEVC 10-bit profile).
+- [x] Add `libsvtav1` to the software path with `-crf` and an SVT numeric preset; `librav1e`/`libaom-av1` stay unused.
+- [x] Make `_get_target_quality` codec-aware (clamp 0-51 / 0-63; QP table for VA-API only) and avoid it clobbering AV1 values.
+- [x] Make `_map_preset` codec- and encoder-aware (SVT number for software AV1, `pN` for NVENC).
+- [x] Extend `--chooser-tests` to show VA-API, NVENC, and software AV1 status with a sample command for each.
+
+Verified 2026-12-22: chooser detects `av1_nvenc` and `hevc_nvenc` on the 5060, probes fail loudly on a non-NVENC encoder, and an 8-bit source encodes to 10-bit AV1 through `av1_nvenc` (host and container) and `libsvtav1`, while the HEVC VA-API command is unchanged.
 
 ### B. Operator surface
 

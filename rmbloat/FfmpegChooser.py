@@ -73,6 +73,26 @@ class FfmpegChooser:
     # Safe subtitle codecs that can be stored in MKV containers
     SAFE_SUBTITLE_CODECS = {'subrip', 'srt', 'ass', 'ssa', 'mov_text', 'webvtt', 'text'}
 
+    # Encoders for each backend, keyed by the operator-facing codec name
+    VAAPI_ENCODERS = {'hevc': 'hevc_vaapi', 'h264': 'h264_vaapi', 'vp9': 'vp9_vaapi'}
+    NVENC_ENCODERS = {'hevc': 'hevc_nvenc', 'av1': 'av1_nvenc'}
+    SOFTWARE_ENCODERS = {'hevc': 'libx265', 'h264': 'libx264', 'av1': 'libsvtav1'}
+
+    # Highest quality value each codec accepts: AV1 uses CRF 0-63
+    QUALITY_MAX = {'hevc': 51, 'h264': 51, 'vp9': 51, 'av1': 63}
+
+    # Preset vocabularies: NVENC uses p1-p7 and SVT-AV1 uses 0-13
+    NVENC_PRESETS = {
+        'ultrafast': 'p1', 'superfast': 'p1', 'veryfast': 'p2', 'faster': 'p3',
+        'fast': 'p4', 'medium': 'p5', 'slow': 'p6', 'slower': 'p7',
+        'veryslow': 'p7', 'placebo': 'p7',
+    }
+    SVT_PRESETS = {
+        'ultrafast': 12, 'superfast': 11, 'veryfast': 10, 'faster': 9,
+        'fast': 8, 'medium': 6, 'slow': 4, 'slower': 2, 'veryslow': 0,
+        'placebo': 0,
+    }
+
     def __init__(self, force_pull: bool = False, image: str = "joedefen/ffmpeg-vaapi-docker:latest",
                  prefer_strategy: str = 'auto', quiet: bool = False,
                  sandbox: str = 'auto') -> None:
@@ -97,6 +117,7 @@ class FfmpegChooser:
         self.use_acceleration = False
         self.system_ffmpeg_path = None
         self.render_device = None
+        self.nvenc_codecs = set()  # Codecs whose NVENC encoder passed its probe
         self.vaapi_supports_10bit = False  # Will be detected during init
         self.prefer_strategy = prefer_strategy
         self.quiet = quiet
@@ -220,11 +241,17 @@ class FfmpegChooser:
             else:
                 print("  ✗ System ffmpeg hardware acceleration not available")
 
-        if self.has_system_acceleration:
+        if self.has_system_acceleration and self.render_device:
             self.vaapi_supports_10bit = self._detect_vaapi_10bit_support()
 
     def _test_system_acceleration(self) -> bool:
-        """Test if system ffmpeg can use hardware acceleration."""
+        """Test if system ffmpeg can encode with VA-API or NVENC."""
+        vaapi_ok = self._test_system_vaapi()
+        self.nvenc_codecs = self._probe_nvenc(container=False)
+        return vaapi_ok or bool(self.nvenc_codecs)
+
+    def _test_system_vaapi(self) -> bool:
+        """Test if system ffmpeg can use VA-API."""
         if not Path("/dev/dri").exists():
             return False
 
@@ -250,6 +277,83 @@ class FfmpegChooser:
             return True
 
         return False
+
+    def _has_nvidia_gpu(self) -> bool:
+        """Return whether an NVIDIA GPU node and `nvidia-smi` respond."""
+        if not shutil.which('nvidia-smi'):
+            return False
+        if not any(Path('/dev').glob('nvidia[0-9]*')):
+            return False
+        result = self._run_command(['nvidia-smi', '-L'],
+                                   timeout=self.DOCKER_INFO_TIMEOUT)
+        return bool(result and result.returncode == 0)
+
+    @staticmethod
+    def _nvidia_container_args() -> list[str]:
+        """Return the container flags that expose the NVIDIA GPU to NVENC."""
+        return [
+            '--gpus', 'all',
+            '-e', 'NVIDIA_DRIVER_CAPABILITIES=compute,video,utility',
+        ]
+
+    @staticmethod
+    def _nvenc_test_args(codec: str, encoder: str) -> list[str]:
+        """Return a one-frame NVENC test encode for `encoder`.
+
+        AV1 probes 10-bit (`p010le`) because that is its default output;
+        only the codec itself is emitted, so the framerate defaults are fine.
+        """
+        pix_fmt = 'p010le' if codec == 'av1' else 'yuv420p'
+        return [
+            '-y',
+            '-f', 'lavfi', '-i', 'nullsrc=s=320x240:d=1',
+            '-c:v', encoder,
+            '-pix_fmt', pix_fmt,
+            '-frames:v', '1',
+            '-f', 'null', '-',
+        ]
+
+    def _probe_nvenc(self, container: bool = False) -> set[str]:
+        """Return the codecs whose NVENC encoder completes a test encode.
+
+        Args:
+         *  container: When True, run the probes through the container runtime
+                with the same `--gpus` flag a real NVENC encode uses. When
+                False, test the host ffmpeg.
+
+        Returns: Set of codec names that encoded a frame.
+        """
+        if not self._has_nvidia_gpu():
+            if not self.quiet:
+                print("  ✗ NVIDIA GPU not available - NVENC unavailable")
+            return set()
+        if container and not self.runtime:
+            return set()
+
+        codecs = set()
+        for codec, encoder in self.NVENC_ENCODERS.items():
+            args = self._nvenc_test_args(codec, encoder)
+            if container:
+                test_cmd = [
+                    self.runtime, 'run', '--rm',
+                    *self._container_hardening(use_acceleration=True),
+                    *self._nvidia_container_args(),
+                    *self._docker_user_and_group_args(self.render_device),
+                    '--entrypoint', 'ffmpeg',
+                    self._image_for_run(),
+                    *args,
+                ]
+            else:
+                test_cmd = ['ffmpeg', *args]
+            result = self._run_command(test_cmd, timeout=self.ACCEL_TEST_TIMEOUT)
+            if result and result.returncode == 0:
+                codecs.add(codec)
+            elif not self.quiet:
+                reason = _failure_reason(result.stderr) if result else 'timed out'
+                print(f"  ✗ NVENC {encoder} probe failed: {reason}")
+        if codecs and not self.quiet:
+            print(f"  ✓ NVENC available for: {', '.join(sorted(codecs))}")
+        return codecs
 
     def _vaapi_10bit_test_args(self, render_device: str) -> list[str]:
         """Return the ffmpeg arguments for a short 10-bit VAAPI test encode."""
@@ -474,9 +578,10 @@ class FfmpegChooser:
 
         # The group that owns the actual render node is authoritative
         # even if the conventional names above are missing or remapped.
-        if render_device:
+        # NVIDIA nodes are added the same way for NVENC runs.
+        for node in filter(None, (render_device, '/dev/nvidiactl', '/dev/nvidia0')):
             try:
-                gids.add(os.stat(render_device).st_gid)
+                gids.add(os.stat(node).st_gid)
             except OSError:
                 pass
 
@@ -518,27 +623,59 @@ class FfmpegChooser:
         return not self.system_ffmpeg_path
 
     def _test_docker_acceleration(self) -> None:
-        """Test if Docker/Podman can use hardware acceleration."""
+        """Test if Docker/Podman can encode with VA-API or NVENC."""
         if not self.runtime:
             return
 
+        vaapi_ok = self._test_docker_vaapi()
+
+        # NVENC is probed in the container when the container may be the
+        # runtime: always when no host ffmpeg exists, and when the operator
+        # asked for `docker_accel` explicitly.
+        container_nvenc = set()
+        if not self.system_ffmpeg_path or self.prefer_strategy == 'docker_accel':
+            self.nvenc_codecs = self._probe_nvenc(container=True)
+            container_nvenc = self.nvenc_codecs
+
+        if not (vaapi_ok or container_nvenc):
+            return
+
+        self.has_docker_acceleration = True
+        if not self.quiet:
+            backends = []
+            if vaapi_ok:
+                backends.append(f"VA-API via {self.render_device}")
+            if container_nvenc:
+                backends.append(
+                    f"NVENC ({', '.join(sorted(container_nvenc))})")
+            print(f"  ✓ Hardware acceleration working in {self.runtime}: "
+                  f"{', '.join(backends)}")
+
+        # Detect 10-bit support with the same container identity a real
+        # encode will use.  Skip the extra probe when the system path
+        # already established it and docker will not be chosen.
+        if vaapi_ok and self._docker_accel_will_be_used():
+            self.vaapi_supports_10bit = self._detect_vaapi_10bit_support(
+                container=True)
+
+    def _test_docker_vaapi(self) -> bool:
+        """Test if Docker/Podman can encode with VA-API."""
         if not Path("/dev/dri").exists():
             if not self.quiet:
-                print("  ✗ /dev/dri not found - hardware acceleration unavailable")
-            return
+                print("  ✗ /dev/dri not found - VA-API unavailable")
+            return False
 
         render_device = self._find_render_device()
         if not render_device:
             if not self.quiet:
                 print("  ✗ No render device found in /dev/dri")
-            return
+            return False
 
         if not self.quiet:
-            print(f"  → Testing hardware acceleration with {render_device}...")
+            print(f"  → Testing VA-API with {render_device}...")
 
-        # Test command.
-        # It runs with the same user and supplementary GPU groups as real encodes,
-        # so a passing probe predicts a working encode.
+        # The probe runs with the same user and supplementary GPU groups
+        # as real encodes, so a passing probe predicts a working encode.
         test_cmd = [
             self.runtime, 'run', '--rm',
             *self._container_hardening(use_acceleration=True),
@@ -559,24 +696,13 @@ class FfmpegChooser:
         result = self._run_command(test_cmd, timeout=self.ACCEL_TEST_TIMEOUT)
         if result:
             if result.returncode == 0:
-                self.has_docker_acceleration = True
                 self.render_device = render_device
-                if not self.quiet:
-                    print(f"  ✓ Hardware acceleration working in {self.runtime}")
-
-                # Detect 10-bit support with the same
-                # container identity a real encode will use.
-                # Skip the extra probe when the system path already
-                # established it and docker will not be chosen.
-                if self._docker_accel_will_be_used():
-                    self.vaapi_supports_10bit = self._detect_vaapi_10bit_support(
-                        container=True)
-            else:
-                if not self.quiet:
-                    print(f"  ✗ Hardware acceleration test failed in {self.runtime}")
-        else:
+                return True
             if not self.quiet:
-                print("  ✗ Hardware acceleration test timed out")
+                print(f"  ✗ VA-API test failed in {self.runtime}")
+        elif not self.quiet:
+            print("  ✗ VA-API test timed out")
+        return False
 
     def _decide_strategy(self) -> None:
         """Decide which FFmpeg to use based on available options and preference."""
@@ -674,7 +800,13 @@ class FfmpegChooser:
             print(f"Runtime:      System FFmpeg ({self.system_ffmpeg_path})")
 
         if self.use_acceleration:
-            print(f"Acceleration: Enabled (VA-API via {self.render_device})")
+            backends = []
+            if self.render_device:
+                backends.append(f"VA-API via {self.render_device}")
+            if self.nvenc_codecs:
+                backends.append(
+                    f"NVENC ({', '.join(sorted(self.nvenc_codecs))})")
+            print(f"Acceleration: Enabled ({', '.join(backends)})")
         else:
             print("Acceleration: Disabled (CPU encoding)")
 
@@ -776,10 +908,40 @@ class FfmpegChooser:
 
         return defaults
 
+    def _select_backend(self, codec: str) -> str:
+        """Return the encoder backend for `codec`: `vaapi`, `nvenc`, or `sw`.
+
+        Args:
+         *  codec: Operator-facing codec name (`hevc`, `h264`, `av1`).
+
+        Returns: Backend name.
+
+        Raises:
+         ValueError: When the codec has no encoder in any available backend.
+        """
+        if self.use_acceleration:
+            if self.render_device and codec in self.VAAPI_ENCODERS:
+                return 'vaapi'
+            if codec in self.nvenc_codecs:
+                return 'nvenc'
+        if codec in self.SOFTWARE_ENCODERS:
+            return 'sw'
+        supported = sorted(set(self.VAAPI_ENCODERS) | set(self.NVENC_ENCODERS)
+                           | set(self.SOFTWARE_ENCODERS))
+        raise ValueError(f"Unsupported codec: {codec}. Supported: {supported}")
+
     def _get_target_quality(self, base_crf: int, acceleration: bool = True,
-                            height: int | None = None) -> int:
-        """Transforms a base CRF value into a target Quality
-        (QP or CRF) based on resolution and encoding method.
+                            height: int | None = None,
+                            codec: str = 'hevc') -> int:
+        """Transform a base CRF value into a target quality for one codec.
+
+        Args:
+         *  base_crf: Operator quality value, clamped to the codec's range.
+         *  acceleration: When True, apply the VA-API QP mapping.
+         *  height: Source height in pixels, which adjusts the target.
+         *  codec: Target codec, which sets the maximum (51 or 63).
+
+        Returns: Quality value accepted by the encoder.
         """
         target = base_crf
 
@@ -794,44 +956,73 @@ class FfmpegChooser:
                 target += 2
             # 720p-1080p: no adjustment (baseline)
 
-        # Hardware Mapping (The "VA-API Tax") QP 30 != CRF 28.
-        # Hardware needs a lower QP to match software quality.
+        # VA-API QP mapping (the "VA-API Tax"): QP 30 != CRF 28, so the
+        # hardware path needs a lower number to match software quality.
         if acceleration:
-            # Using your existing logic but shifting based on our new target
             mapping = {
                 14: 16, 15: 17, 16: 18, 17: 19, 18: 20,
                 19: 21, 20: 22, 21: 23, 22: 24, 23: 25,
                 24: 26, 25: 27, 26: 28, 27: 29, 28: 30,
                 29: 31, 30: 32, 31: 33, 32: 34
             }
-            # Get mapped value or fallback to +2 offset
             target = mapping.get(target, target + 2)
 
-        return min(51, max(0, target))
+        return min(self.QUALITY_MAX.get(codec, 51), max(0, target))
 
-    def _map_preset(self, preset: str, for_hardware: bool) -> str:
-        """Map preset names between software and hardware encoders.
+    def _map_preset(self, preset: str, backend: str, codec: str = 'hevc') -> str:
+        """Map a software preset name onto the backend's preset vocabulary.
 
-        Hardware encoders don't support ultrafast, superfast, or placebo.
+        Args:
+         *  preset: Preset name from the CLI (`medium`, `slow`, ...).
+         *  backend: Backend chosen for the encode.
+         *  codec: Target codec, which selects the software vocabulary.
+
+        Returns: Preset string accepted by the backend encoder.
         """
-        if not for_hardware:
+        if backend == 'nvenc':
+            return self.NVENC_PRESETS.get(preset, self.NVENC_PRESETS['medium'])
+        if backend == 'sw':
+            if codec == 'av1':
+                return str(self.SVT_PRESETS.get(
+                    preset, self.SVT_PRESETS['medium']))
             return preset
 
-        # Map unsupported presets to nearest supported one
-        preset_map = {
+        # VA-API has no ultrafast, superfast, or placebo equivalent.
+        return {
             'ultrafast': 'veryfast',
             'superfast': 'veryfast',
             'placebo': 'veryslow',
-        }
-
-        return preset_map.get(preset, preset)
+        }.get(preset, preset)
 
 
-    def make_ffmpeg_cmd(self, params: SimpleNamespace) -> list[str]:
+    def make_ffmpeg_cmd(self, params: SimpleNamespace,
+                        backend: str | None = None) -> list[str]:
         """Build an ffmpeg command from the provided parameters.
-        Consolidates mapping, scaling, and subtitle logic into a single source of truth.
+
+        The backend (VA-API, NVENC, or software) is chosen from the target
+        codec and the detected hardware; the command, GPU exposure, and
+        sandbox follow that choice.
+
+        Args:
+         *  params: Encoding parameters from `make_namespace`.
+         *  backend: Force a backend instead of selecting one (used to
+                print a sample command for each available encoder).
+
+        Raises:
+         ValueError: When the codec has no encoder on the chosen backend.
         """
         cmd = []
+        backend = backend or self._select_backend(params.codec)
+        encoders = {
+            'vaapi': self.VAAPI_ENCODERS,
+            'nvenc': self.NVENC_ENCODERS,
+            'sw': self.SOFTWARE_ENCODERS,
+        }.get(backend)
+        if encoders is None:
+            raise ValueError(f"Unknown backend: {backend}")
+        if params.codec not in encoders:
+            raise ValueError(
+                f"Codec {params.codec} has no {backend} encoder")
 
         # Global / Process Options
         # For a local ffmpeg the wrapper is simply prefixed.
@@ -861,16 +1052,18 @@ class FfmpegChooser:
             cmd.extend([
                 self.runtime, 'run', '--rm',
                 *self._container_hardening(
-                    use_acceleration=self.use_acceleration),
+                    use_acceleration=backend != 'sw'),
                 # Use the same identity/group arguments as the acceleration
                 # probe so a passing probe predicts a working real encode.
                 *self._docker_user_and_group_args(
-                    self.render_device if self.use_acceleration else None),
+                    self.render_device if backend == 'vaapi' else None),
                 *mounts,
                 '-w', workdir,
             ])
-            if self.use_acceleration:
+            if backend == 'vaapi':
                 cmd.extend(['--device=/dev/dri:/dev/dri'])
+            elif backend == 'nvenc':
+                cmd.extend(self._nvidia_container_args())
 
             # `docker run` passes everything after the
             # image reference to the image's ENTRYPOINT.
@@ -894,7 +1087,7 @@ class FfmpegChooser:
         cmd.extend(['-nostdin', '-protocol_whitelist', Sandbox.PROTOCOL_WHITELIST])
 
         # Hardware Initialization (Must be before -i)
-        if self.use_acceleration:
+        if backend == 'vaapi':
             cmd.extend([
                 '-init_hw_device', f'vaapi=va:{self.render_device}',
                 '-filter_hw_device', 'va'
@@ -949,8 +1142,9 @@ class FfmpegChooser:
         source_height = getattr(params, 'height', None)
         quality_val = self._get_target_quality(
             base_crf=params.crf,
-            acceleration=self.use_acceleration,
-            height=source_height
+            acceleration=backend == 'vaapi',
+            height=source_height,
+            codec=params.codec,
         )
 
         filters = []
@@ -958,13 +1152,8 @@ class FfmpegChooser:
         if getattr(params, 'target_width', None):
             filters.append(f'scale={params.target_width}:-2')
 
-        if self.use_acceleration:
-            # Hardware Path (VAAPI)
-            supported_hw_codecs = {'hevc': 'hevc_vaapi', 'h264': 'h264_vaapi', 'vp9': 'vp9_vaapi'}
-            if params.codec not in supported_hw_codecs:
-                raise ValueError(f"Unsupported hardware codec: {params.codec}. Supported: {list(supported_hw_codecs.keys())}")
-            video_codec = supported_hw_codecs[params.codec]
-
+        if backend == 'vaapi':
+            video_codec = self.VAAPI_ENCODERS[params.codec]
             cmd.extend(['-c:v', video_codec, '-qp', str(quality_val)])
 
             # Handle 10-bit hardware vs 8-bit
@@ -976,19 +1165,24 @@ class FfmpegChooser:
 
             filters.extend([f'format={filter_pix_fmt}', 'hwupload'])
             cmd.extend(['-vf', ','.join(filters)])
+        elif backend == 'nvenc':
+            video_codec = self.NVENC_ENCODERS[params.codec]
+            pix_fmt = 'p010le' if params.use_10bit else 'yuv420p'
+            cmd.extend(['-c:v', video_codec, '-rc', 'vbr',
+                        '-cq', str(quality_val), '-pix_fmt', pix_fmt])
+            if params.codec == 'hevc' and params.use_10bit:
+                cmd.extend(['-profile:v', 'main10'])
+            if filters:
+                cmd.extend(['-vf', ','.join(filters)])
         else:
             # Software Path (CPU)
             if params.thread_count < 0 or params.thread_count > 256:
                 raise ValueError(f"Invalid thread_count: {params.thread_count}. Must be 0-256.")
 
-            supported_sw_codecs = {'hevc': 'libx265', 'h264': 'libx264'}
-            if params.codec not in supported_sw_codecs:
-                raise ValueError(f"Unsupported software codec: {params.codec}. Supported: {list(supported_sw_codecs.keys())}")
-
-            video_codec = supported_sw_codecs[params.codec]
+            video_codec = self.SOFTWARE_ENCODERS[params.codec]
             if params.codec == 'hevc' and params.thread_count > 0:
                 cmd.extend(['-x265-params', f'pools={params.thread_count}'])
-            elif params.codec == 'h264' and params.thread_count > 0:
+            elif params.codec in ('h264', 'av1') and params.thread_count > 0:
                 cmd.extend(['-threads', str(params.thread_count)])
 
             cmd.extend(['-c:v', video_codec, '-crf', str(quality_val)])
@@ -1000,8 +1194,10 @@ class FfmpegChooser:
                 cmd.extend(['-vf', ','.join(filters)])
 
         # Final Touches
-        preset = self._map_preset(params.preset, self.use_acceleration)
+        preset = self._map_preset(params.preset, backend, params.codec)
         cmd.extend(['-preset', preset])
+        if backend == 'nvenc':
+            cmd.extend(['-tune', 'hq'])
 
         if params.color_opts:
             cmd.extend(params.color_opts)
@@ -1041,7 +1237,8 @@ class FfmpegChooser:
                 input_dirs=[workdir],
                 outdir=outdir,
                 workdir=workdir,
-                allow_gpu=self.use_acceleration,
+                allow_gpu=backend == 'vaapi',
+                allow_nvidia=backend == 'nvenc',
                 render_device=self.render_device,
                 strategy=getattr(self, 'sandbox_mode', 'none'),
             )
@@ -1258,6 +1455,30 @@ class FfmpegChooser:
 
         return cmd
 
+    def _print_backend_status(self) -> None:
+        """Print the runtime and the encoders each backend can supply."""
+        runtime = f"{self.runtime} container" if self.use_docker else "system ffmpeg"
+        vaapi = f"available via {self.render_device}" if self.render_device else "unavailable"
+        nvenc = ', '.join(sorted(self.nvenc_codecs)) or 'unavailable'
+        software = ', '.join(sorted(self.SOFTWARE_ENCODERS.values()))
+        print(f"\nStatus: Using {runtime}")
+        print(f"Status: VA-API {vaapi}")
+        print(f"Status: NVENC {nvenc}")
+        print(f"Status: Software {software}")
+
+    def example_encodes(self) -> list[tuple[str, str]]:
+        """Return the `(codec, backend)` pairs to sample in `--chooser-tests`."""
+        examples = []
+        if self.use_acceleration and self.render_device:
+            examples.append(('hevc', 'vaapi'))
+        if self.use_acceleration:
+            for codec in ('hevc', 'av1'):
+                if codec in self.nvenc_codecs:
+                    examples.append((codec, 'nvenc'))
+        for codec in ('hevc', 'av1'):
+            examples.append((codec, 'sw'))
+        return examples
+
     def run_tests(self, video_file: str | None = None, duration: int = 30,
                   output_dir: str | None = None, show_test_encode: bool = False) -> int:
         """Run various tests on the FfmpegChooser.
@@ -1271,6 +1492,8 @@ class FfmpegChooser:
         Returns: 0 for success, 1 for failure
         """
         try:
+            self._print_backend_status()
+
             if video_file:
                 results = self.real_world_tests(
                     video_file,
@@ -1281,29 +1504,26 @@ class FfmpegChooser:
                 # Return 0 if any test succeeded, 1 if all failed
                 return 0 if any(r['success'] for r in results.values()) else 1
 
-            print(f"\nStatus: Using {self.runtime} container" if self.use_docker
-                  else "\nStatus: Using system ffmpeg")
-            print("Status: Hardware acceleration enabled" if self.use_acceleration
-                  else "Status: CPU encoding only")
-
             if show_test_encode:
-                print("\n" + "="*60)
-                print("Example FFmpeg Command")
-                print("="*60)
+                for codec, backend in self.example_encodes():
+                    print("\n" + "="*60)
+                    print(f"Example FFmpeg Command ({codec} via {backend})")
+                    print("="*60)
 
-                # These paths are illustrative only,
-                # so do not require the input file to actually exist.
-                params = self.make_namespace(
-                    input_file='input.mp4',
-                    output_file='output.mkv',
-                    crf=28,
-                    preset='medium',
-                    color_opts=['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
-                    validate_input_exists=False,
-                )
+                    # These paths are illustrative only,
+                    # so do not require the input file to actually exist.
+                    params = self.make_namespace(
+                        input_file='input.mp4',
+                        output_file='output.mkv',
+                        crf=28,
+                        preset='medium',
+                        codec=codec,
+                        color_opts=['-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'],
+                        validate_input_exists=False,
+                    )
 
-                cmd = self.make_ffmpeg_cmd(params)
-                print(' '.join(f"'{arg}'" if ' ' in str(arg) else str(arg) for arg in cmd))
+                    cmd = self.make_ffmpeg_cmd(params, backend=backend)
+                    print(' '.join(f"'{arg}'" if ' ' in str(arg) else str(arg) for arg in cmd))
 
                 print("\n" + "="*60)
                 print("Example FFprobe Command")
