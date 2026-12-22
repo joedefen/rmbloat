@@ -154,8 +154,15 @@ def sanitize_file_paths(paths):
     return [str(p) for p in sorted(filtered_paths)]
 
 
+MTIME_FORWARD = 1  # the seconds that the output mtime moves past the source
+
+
 def preserve_timestamps(filepath):
     """Get timestamps from a file, validating they're not in the future.
+
+    The output mtime moves one second forward. A recode writes new content,
+    and a consumer that keeps a cache by mtime must see the change. A kept
+    mtime hides the new codec behind an old probe entry.
 
     Args: filepath: Path to file to read timestamps from
 
@@ -173,7 +180,7 @@ def preserve_timestamps(filepath):
             atime = one_year_ago
             mtime = one_year_ago
 
-        return (atime, mtime)
+        return (atime, mtime + MTIME_FORWARD)
     except OSError:
         return None
 
