@@ -433,7 +433,8 @@ class JobHandler:
         job = Job(vid, orig_backup_file, temp_file, duration_secs, self.opts,
                   is_retry=retry_with_error_tolerance,
                   is_software_fallback=force_software,
-                  temp_dir=self.temp_dir)
+                  temp_dir=self.temp_dir,
+                  source_fps=probe.fps)
         self.job = job
 
         original_use_acceleration = None

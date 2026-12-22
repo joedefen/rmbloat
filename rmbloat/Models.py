@@ -86,7 +86,8 @@ class Vid:
 class Job:
     """ Represents a video conversion job """
     def __init__(self, vid, orig_backup_file, temp_file, duration_secs, opts,
-                 is_retry=False, is_software_fallback=False, temp_dir=None):
+                 is_retry=False, is_software_fallback=False, temp_dir=None,
+                 source_fps=0.0):
         self.vid = vid
         self.opts = opts # Needed for TranscodeThread timeout logic
         self.start_mono = time.monotonic()
@@ -95,6 +96,7 @@ class Job:
         self.orig_backup_file = orig_backup_file
         self.temp_file = temp_file
         self.duration_secs = duration_secs
+        self.source_fps = source_fps
 
         self.is_retry = bool(is_retry)
         self.is_software_fallback = bool(is_software_fallback)

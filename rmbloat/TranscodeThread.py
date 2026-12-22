@@ -186,16 +186,31 @@ class TranscodeThread(threading.Thread):
         if drop:
             del texts[:drop]
 
+    def _encoded_seconds(self, ns):
+        """Return the encoded position in seconds.
+
+        ffmpeg's `out_time` waits for every mapped stream to have a muxed
+        packet, so a forced subtitle track that starts late keeps it `N/A`
+        until then; fall back to the frame count and the source fps.
+        """
+        out_time = getattr(ns, 'out_time', 'N/A')
+        if out_time and out_time != 'N/A':
+            t_parts = out_time.split(':')
+            if len(t_parts) == 3:
+                return (int(t_parts[0]) * 3600 + int(t_parts[1]) * 60
+                        + float(t_parts[2]))
+        frame = str(getattr(ns, 'frame', '')).strip()
+        fps = getattr(self.job, 'source_fps', 0.0) or 0.0
+        if frame.isdigit() and fps > 0:
+            return int(frame) / fps
+        raise ValueError('no position in progress block')
+
     def _generate_display_string(self, ns):
         """ Processes SimpleNamespace(frame, fps, bitrate, out_time, speed) """
         try:
             now_mono = time.monotonic()
 
-            t_parts = ns.out_time.split(':')
-            h = int(t_parts[0])
-            m = int(t_parts[1])
-            s_float = float(t_parts[2])
-            time_encoded_seconds = h * 3600 + m * 60 + s_float
+            time_encoded_seconds = self._encoded_seconds(ns)
 
             elapsed_real = now_mono - self.job.start_mono
             avg_speed = time_encoded_seconds / elapsed_real if elapsed_real > 0.5 else 0.0

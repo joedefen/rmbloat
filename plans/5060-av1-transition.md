@@ -25,7 +25,7 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 - Backends: `vaapi` (iGPU), `nvenc` (NVIDIA), `sw` (software). The chooser picks the backend; the operator picks the codec.
 - `--codec {hevc,av1}`, default `hevc` for older-client compatibility.
 - Encoder map: HEVC = `hevc_vaapi` / `hevc_nvenc` / `libx265`; AV1 = `av1_nvenc` / `libsvtav1` (no VA-API AV1; the iGPU has none).
-- Quality is one `-q` value: HEVC stays on 0-51 (VA-API QP table applies), AV1 clamps to 0-63 and adds an offset of 10 so the same `-q` lands at the same bitrate.
+- Quality is one `-q` value: HEVC stays on 0-51 (VA-API QP table applies), AV1 clamps to 0-63 and adds a backend offset (16 NVENC, 20 software) so the same `-q` targets comparable measured quality.
 - Presets map per backend: software name for `libx265`, SVT number for `libsvtav1`, VA-API name mapping for the iGPU, and `pN` for NVENC.
 - AV1 defaults to 10-bit (`yuv420p10le` software, `p010le` NVENC) even from an 8-bit source; HEVC keeps the source-bit-depth rule.
 - NVENC emits `-rc vbr -cq <q> -preset pN -tune hq -pix_fmt <fmt>`; `-cq` replaces `-qp` for NVENC and `-crf` for software.
@@ -35,8 +35,9 @@ Goal: add the NVENC backend and `--codec av1` to rmbloat on the RTX 5060; HEVC o
 
 ## Quality calibration (2026-12-22)
 
-- 30 s 1080p sample (`Recap.S01E02`): HEVC VA-API QP30 was 2360 kbps; `av1_nvenc` gave 5941 (CQ28), 3434 (CQ34), 2338 (CQ38), 1604 (CQ42); `libsvtav1` gave 4736 (CRF28), 2632 (CRF36), 1657 (CRF42).
-- Decision: AV1 adds 10 to `-q` before clamping (so `-q 28` maps to CQ/CRF 38 and matches HEVC QP30 size); the first AV1 batch ran without this and came out about 3x larger than the old x265 files.
+- 30 s 1080p samples, metrics against the source (`XPSNR y` / `SSIM All`): `Recap.S01E02` HEVC QP30 2360 kbps 35.46/0.974, `av1_nvenc` CQ42 1604 35.11/0.973, CQ46 1107 33.74/0.967, `libsvtav1` CRF50 881 33.32/0.967; `Africa.S01E03` HEVC QP30 702 kbps 35.25/0.981, `av1_nvenc` CQ46 528 35.12/0.981, CQ48 451 34.59/0.979, `libsvtav1` CRF50 382 35.62/0.983, CRF54 302 35.02/0.981.
+- AV1 matches HEVC QP30 quality at a smaller file: `av1_nvenc` around CQ42-46 (25-30% smaller), `libsvtav1` around CRF48-52 (35%+ smaller); matching bitrate instead (CQ38) was over-quality and no size win, and the first batch ran at CQ28 and was 3x the x265 size.
+- Decision: AV1 offsets are per backend, `AV1_QUALITY_OFFSETS = {'vaapi': 16, 'nvenc': 16, 'sw': 20}`, so `-q 28` maps to CQ44 NVENC and CRF48 SVT; the offset is content-dependent, so `-q` remains the tuning knob.
 
 ## Work plan
 
@@ -73,13 +74,18 @@ Verified 2026-12-22: an AV1-target name comes out `Show.Name.s01e01.1080p.av1.cm
 ### D. Checks when done
 
 - [ ] Self-tests in `VideoParser.py`/`ConvertUtils.py`/`FfmpegChooser.py` pass and `rmbloat --version` shows the bumped release.
-- [ ] `rmbloat --chooser-tests` reports VA-API and NVENC available, with what is printed matching `vainfo`/`nvidia-smi`.
-- [ ] `rmbloat -s --codec av1 -p system_accel <dir>` produces an `av1` file that probes as 10-bit and is named with the `av1` tag; `ffprobe` shows `av1` and the encoder matches `av1_nvenc`.
-- [ ] Software AV1 sample on a machine or strategy without NVENC uses `libsvtav1` and also probes as `av1` 10-bit.
-- [ ] A second pass skips the AV1 file (no AV1-to-AV1), and the default HEVC run emits the same command as before this change.
-- [ ] Both an 8-bit and a 10-bit source yield 10-bit AV1; `-q 60` is accepted with `--codec av1` and rejected with `--codec hevc`.
-- [ ] Batch sample on a real folder after the AV1 +10 offset: shrink clears `min_shrink_pct`, the quality tag reflects `-cq`/`-crf`/`-qp`, and backup/trash settings behave as before.
-- [ ] Release notes rows written for the new `--codec` flag, the `-a` choices change, and the `av1` filename tag.
+- [x] `rmbloat --chooser-tests` reports VA-API and NVENC available, with what is printed matching `vainfo`/`nvidia-smi`.
+- [x] `rmbloat -s --codec av1 -p system_accel <dir>` produces an `av1` file that probes as 10-bit and is named with the `av1` tag; `ffprobe` shows `av1` and the encoder matches `av1_nvenc`.
+- [x] Software AV1 sample on a machine or strategy without NVENC uses `libsvtav1` and also probes as `av1` 10-bit.
+- [x] A second pass skips the AV1 file (no AV1-to-AV1), and the default HEVC run emits the same command as before this change.
+- [x] Both an 8-bit and a 10-bit source yield 10-bit AV1; `-q 60` is accepted with `--codec av1` and rejected with `--codec hevc`.
+- [x] Batch sample on a real folder after the AV1 offset: `s01e07` at `-q 28` gave `OK -82% 881 1080p av1 46 419` (`...av1.cq44.recode.mkv`), shrink clears `min_shrink_pct`, and the status moved off "Initializing..." at the first block.
+- [x] Release notes rows written for the new `--codec` flag, the `-a` choices change, and the `av1` filename tag (README, FAQ, and how-it-works cover them; the repo has no changelog file).
+
+## Fixed during the first AV1 run
+
+- ffmpeg reports `out_time=N/A` until every mapped stream has a muxed packet; the "English (forced)" subtitle on this episode starts at 2240.989 s (81% of 2765.5 s), which is why the billboard first moved at 81.5%. `TranscodeThread` treated that as a parse failure and left "Initializing...", so it now falls back to `frame` divided by the source fps.
+- The first AV1 batch ran before any AV1 offset, so its files were about 3x the x265 size; the bitrate-matched CQ38 rerun came out `OK -72% 1377 1080p av1 46 654` (654 MB vs 2.45 GB), still matching x265 sizes; the quality-matched CQ44 rerun came out `OK -82% 881 1080p av1 46 419` and looked good on screen.
 
 ## Notes
 

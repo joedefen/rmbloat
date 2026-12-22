@@ -81,11 +81,11 @@ class FfmpegChooser:
     # Highest quality value each codec accepts: AV1 uses CRF 0-63
     QUALITY_MAX = {'hevc': 51, 'h264': 51, 'vp9': 51, 'av1': 63}
 
-    # AV1 quantizers are not on the HEVC scale.  Measured on a 1080p sample,
-    # HEVC VA-API QP30 was ~2.4 Mbps, av1_nvenc CQ28 was ~5.9 Mbps, and
-    # CQ38/SVT-AV1 CRF38 matched HEVC's bitrate, so the operator's `-q`
-    # plus this offset keeps the same size intent across codecs.
-    AV1_QUALITY_OFFSET = 10
+    # AV1 quantizers are not on the HEVC scale.  In two 1080p rate-quality
+    # samples (XPSNR/SSIM against the source), matching HEVC VA-API QP30 at
+    # `-q 28` took av1_nvenc CQ44 (about 25% smaller) and libsvtav1 CRF48
+    # (about 35% smaller), so the offsets differ by backend.
+    AV1_QUALITY_OFFSETS = {'vaapi': 16, 'nvenc': 16, 'sw': 20}
 
     # Preset vocabularies: NVENC uses p1-p7 and SVT-AV1 uses 0-13
     NVENC_PRESETS = {
@@ -938,15 +938,16 @@ class FfmpegChooser:
 
     def _get_target_quality(self, base_crf: int, acceleration: bool = True,
                             height: int | None = None,
-                            codec: str = 'hevc') -> int:
+                            codec: str = 'hevc',
+                            backend: str | None = None) -> int:
         """Transform a base CRF value into a target quality for one codec.
 
         Args:
          *  base_crf: Operator quality value, clamped to the codec's range.
          *  acceleration: When True, apply the VA-API QP mapping.
          *  height: Source height in pixels, which adjusts the target.
-         *  codec: Target codec, which sets the scale (AV1 adds an offset,
-                HEVC maps to QP on VA-API).
+         *  codec: Target codec, which sets the scale.
+         *  backend: Encoder backend, which selects the AV1 offset.
 
         Returns: Quality value accepted by the encoder.
         """
@@ -966,7 +967,8 @@ class FfmpegChooser:
         # VA-API QP mapping (the "VA-API Tax"): QP 30 != CRF 28, so the
         # hardware path needs a lower number to match software quality.
         if codec == 'av1':
-            target += self.AV1_QUALITY_OFFSET
+            target += self.AV1_QUALITY_OFFSETS.get(
+                backend, self.AV1_QUALITY_OFFSETS['nvenc'])
         elif acceleration:
             mapping = {
                 14: 16, 15: 17, 16: 18, 17: 19, 18: 20,
@@ -1154,6 +1156,7 @@ class FfmpegChooser:
             acceleration=backend == 'vaapi',
             height=source_height,
             codec=params.codec,
+            backend=backend,
         )
 
         filters = []
