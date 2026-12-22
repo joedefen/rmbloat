@@ -542,11 +542,12 @@ class Converter:
     get_candidate_video_files = staticmethod(ConvertUtils.get_candidate_video_files)
 
     def standard_name(self, pathname: str, height: int) -> tuple[bool, str]:
-        """Delegates to ConvertUtils.standard_name() with quality from opts.
+        """Delegates to ConvertUtils.standard_name() with options from opts.
 
-        Returns: Whether changed and filename string with x265 codec.
+        Returns: Whether changed and filename string with the codec tag.
         """
-        return ConvertUtils.standard_name(pathname, height, self.opts.quality)
+        return ConvertUtils.standard_name(
+            pathname, height, self.opts.quality, self.opts.codec)
 
     def bulk_rename(self, old_file_name: str, new_file_name: str,
                     trashes: set):

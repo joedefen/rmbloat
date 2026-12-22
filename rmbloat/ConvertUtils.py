@@ -209,27 +209,30 @@ def get_candidate_video_files(file_args):
     return paths_to_probe, read_pipe
 
 
-def standard_name(pathname: str, height: int, quality: int) -> tuple[bool, str]:
+def standard_name(pathname: str, height: int, quality: int,
+                  codec: str = 'hevc') -> tuple[bool, str]:
     """Create a standardized filename for a video file.
 
     If "parsed" creates a simple standard name from the title
     and episode number (if episode) OR title and year (if movie).
-    Otherwise replaces common H.264/AVC/Xvid/DivX
-    codec strings in a filename with 'x265' or 'X265',
-    preserving the original case where possible.
-    Also changes the height indicator if not in agreement with actual.
+    Otherwise purges common H.264/AVC/Xvid/DivX and height tokens.
+    Appends the height, codec tag (`x265` for HEVC, `av1` for AV1),
+    quality placeholder, and `recode`.
 
     Args:
      * pathname: Path to video file
      * height: Actual video height in pixels
      * quality: Quality parameter for encoding (CRF value)
+     * codec: Target codec used for the filename tag
 
     Returns: tuple: (changed, new_name)
             - changed: Whether the name was modified
             - new_name: Standardized filename
     """
+    tag = 'x265' if codec == 'hevc' else codec
+
     def finish_name(name, basename):
-        name += f' {height}p x265-cmf{quality} recode'
+        name += f' {height}p {tag}-cmf{quality} recode'
         name = re.sub(r'[\s\.\-]+', '.', name)
         if name.startswith('.'):
             name = basename.split('.')[0] + name

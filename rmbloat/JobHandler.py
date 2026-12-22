@@ -674,7 +674,7 @@ class JobHandler:
         """
         def finalize_standard_name(vid, job):
             """Surgically updates the filename based on the final command used.
-            Replaces .cmfXX.  with .qpYY.  or .crfZZ.
+            Replaces .cmfXX. with .qpYY., .cqYY., or .crfZZ.
             """
             run = vid.runs[-1]
             cmd = run.command or ""
@@ -689,6 +689,11 @@ class JobHandler:
                 if match:
                     actual_val = match.group(1)
                     new_tag = f".qp{actual_val}."
+            elif "-cq " in cmd:
+                match = re.search(r"-cq\s+(\d+)", cmd)
+                if match:
+                    actual_val = match.group(1)
+                    new_tag = f".cq{actual_val}."
             elif "-crf " in cmd:
                 match = re.search(r"-crf\s+(\d+)", cmd)
                 if match:

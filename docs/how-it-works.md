@@ -26,7 +26,7 @@ Parsed files are renamed to one of:
 * `{tv-series}.{year}.sXXeXX.{encoding-info}.mkv`
 * `{movie-title}.{year}.{encoding-info}.mkv`
 
-`{encoding-info}` is filled in at completion and reflects the encoder and quality, for example `Show.S01E01.1080p.x265.qp28.recode.mkv` for hardware or `...crf22...` for software. If the required parts cannot be parsed, only a wrong resolution or codec is corrected.
+`{encoding-info}` is filled in at completion and reflects the encoder and quality, for example `Show.S01E01.1080p.x265.qp28.recode.mkv` for VA-API, `...x265.cq24...` for NVENC, or `...crf22...` for software; `--codec av1` swaps the `x265` tag for `av1`. If the required parts cannot be parsed, only a wrong resolution or codec is corrected.
 
 Companion files and matching folders (for example `Show.S01E01.cache/`) are renamed with the video. Unrelated directories are untouched, and existing files are never overwritten.
 
@@ -43,7 +43,7 @@ The `-q` value is adjusted by resolution, then mapped to the encoder's scale:
 
 So with the default `-q 28`, a 1080p file uses 28, a 352p file uses 24, and a 4K file uses 30. The higher pixel count of 4K allows efficient compression without visible loss.
 
-Software encoders use CRF and hardware encoders use QP; `rmbloat` maps between them so quality stays consistent across strategies. Mapping usually adds about 2 points, so `-q 28` becomes roughly QP 30 on hardware.
+Software encoders use CRF, NVENC uses CQ, and VA-API uses QP; `rmbloat` maps between them so quality stays consistent across strategies. Mapping usually adds about 2 points, so `-q 28` becomes roughly QP 30 on VA-API.
 
 ## Logging
 

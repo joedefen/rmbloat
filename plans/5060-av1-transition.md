@@ -59,9 +59,11 @@ Verified 2026-12-22: `--codec` and `-a av1` parse and persist in `config.ini`, `
 
 ### C. Naming and bookkeeping
 
-- [ ] Pass the target codec into `ConvertUtils.standard_name` and emit `av1` instead of `x265`.
-- [ ] Teach `finalize_standard_name` the `-cq` flag (`.cqNN.`) and keep the `.cmf<quality>` placeholder replacement for all three flags.
-- [ ] Check the probe cache and list view show `av1` sources as allowed/skipped as intended.
+- [x] Pass the target codec into `ConvertUtils.standard_name` and emit `av1` instead of `x265`.
+- [x] Teach `finalize_standard_name` the `-cq` flag (`.cqNN.`) and keep the `.cmf<quality>` placeholder replacement for all three flags.
+- [x] Check the probe cache and list view show `av1` sources as allowed/skipped as intended.
+
+Verified 2026-12-22: an AV1-target name comes out `Show.Name.s01e01.1080p.av1.cmf28.recode.mkv`, a finished NVENC job rewrites `.cmf28.` to `.cq32.`, and `ffprobe` reports `codec_name=av1`, which `is_allowed_codec` allows only for an AV1 target so the row shows no `^` and is skipped.
 
 ### D. Checks when done
 
